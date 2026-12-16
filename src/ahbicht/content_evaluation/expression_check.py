@@ -9,10 +9,12 @@ from efoli import EdifactFormat, EdifactFormatVersion
 from lark import Token, Tree
 from lark.exceptions import UnexpectedCharacters, VisitError
 
+from ahbicht.condition_node_distinction import PACKAGE_1P_HINT_KEY
 from ahbicht.content_evaluation.ahb_context import AhbContext
 from ahbicht.expressions import InvalidExpressionError
 from ahbicht.expressions.condition_expression_parser import extract_categorized_keys_from_tree
 from ahbicht.expressions.expression_resolver import parse_expression_including_unresolved_subexpressions
+from ahbicht.expressions.hints_provider import PACKAGE_1P_HINT_TEXT
 from ahbicht.expressions.requirement_constraint_expression_evaluation import RequirementConstraintTransformer
 from ahbicht.models.condition_nodes import (
     ConditionFulfilledValue,
@@ -40,7 +42,8 @@ def _get_possible_nodes(condition_tree: Tree[Token]) -> dict[str, list[Condition
             if value != ConditionFulfilledValue.NEUTRAL
         ]
     for key in categorized_keys.hint_keys:
-        possible_nodes[key] = [Hint(condition_key=key, hint=f"Hinweis {key}")]
+        hint_text = PACKAGE_1P_HINT_TEXT if key == PACKAGE_1P_HINT_KEY else f"Hinweis {key}"
+        possible_nodes[key] = [Hint(condition_key=key, hint=hint_text)]
     for key in categorized_keys.format_constraint_keys:
         possible_nodes[key] = [UnevaluatedFormatConstraint(condition_key=key)]
     return possible_nodes

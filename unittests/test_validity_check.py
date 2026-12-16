@@ -8,6 +8,7 @@ from ahbicht.expressions import InvalidExpressionError
 from ahbicht.expressions.ahb_expression_evaluation import evaluate_ahb_expression_tree
 from ahbicht.expressions.condition_expression_parser import extract_categorized_keys_from_tree
 from ahbicht.expressions.expression_resolver import parse_expression_including_unresolved_subexpressions
+from ahbicht.models.content_evaluation_result import ContentEvaluationResult
 from unittests.defaults import default_test_format, default_test_version
 
 
@@ -35,6 +36,8 @@ class TestValidityCheck:
                 "X ([950] [509] ∧ ([64] V [70])) V ([960] [522] ∧ [71] ∧ [53])", True
             ),  # nur echt mit 'V' statt LOR
             pytest.param("X [1P0..n]", True),
+            pytest.param("Muss [1] Soll [501] O [901]", False),  # only the second modal mark is invalid
+            pytest.param("Muss [501] O [901] Soll [1]", False),  # only the first modal mark is invalid
         ],
     )
     async def test_is_valid_expression(self, ahb_expression: str, expected_result: bool) -> None:
@@ -134,6 +137,31 @@ class TestValidityCheck:
     async def test_expression_without_requirement_indicator(self, expression: str, expected_result: bool) -> None:
         actual = await is_valid_expression(expression, default_test_format, default_test_version)
         assert actual[0] is expected_result
+
+    @pytest.mark.parametrize(
+        "expression, expected_result, expected_message",
+        [
+            pytest.param("X [1] U [2P0..1]", True, None),
+            pytest.param("X [901] O [1P]", False, "Hint"),
+        ],
+    )
+    async def test_resolved_packages(
+        self, expression: str, expected_result: bool, expected_message: str | None
+    ) -> None:
+        content_evaluation_result = ContentEvaluationResult(
+            hints={}, format_constraints={}, requirement_constraints={}, packages={"2P": "[901] U [502]"}
+        )
+        tree = await parse_expression_including_unresolved_subexpressions(
+            expression,
+            resolve_packages=True,
+            include_package_repeatabilities=True,
+            ahb_context=AhbContext.from_content_evaluation_result(
+                content_evaluation_result, default_test_format, default_test_version
+            ),
+        )
+        is_valid, error_message = await is_valid_expression(tree, default_test_format, default_test_version)
+        assert is_valid is expected_result
+        assert error_message is None if expected_message is None else expected_message in str(error_message)
 
     async def test_unresolved_package(self) -> None:
         with pytest.raises(NotImplementedError):
