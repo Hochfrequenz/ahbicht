@@ -1,6 +1,12 @@
+from itertools import product
+
 import pytest
 
+from ahbicht.content_evaluation.ahb_context import AhbContext
 from ahbicht.content_evaluation.expression_check import is_valid_expression
+from ahbicht.expressions import InvalidExpressionError
+from ahbicht.expressions.ahb_expression_evaluation import evaluate_ahb_expression_tree
+from ahbicht.expressions.condition_expression_parser import extract_categorized_keys_from_tree
 from ahbicht.expressions.expression_resolver import parse_expression_including_unresolved_subexpressions
 from unittests.defaults import default_test_format, default_test_version
 
@@ -64,3 +70,75 @@ class TestValidityCheck:
                 edifact_format=default_test_format,
                 edifact_format_version=default_test_version,
             )
+
+    async def test_published_expression_with_24_requirement_constraints(self) -> None:
+        """
+        There are 3^24 possible content evaluation results for this expression. So they must not be tried one by one.
+        Source: REMADV AHB 1.0a (also used in format version FV2610), p. 18, 33003, SG7 FTX
+        """
+        expression = (
+            "Muss ((([40] ⊻ [41]) ∧ [22]) ⊻ (([41] ⊻ [102] ⊻ [112] ⊻ [113]) ∧ [39]) ⊻ ([49] ∧ [57]) ⊻ ([50] ∧ [58])) "
+            "⊻ (([81] ⊻ [82] ⊻ [83] ⊻ [84] ⊻ [85] ⊻ [86] ⊻ [101] ⊻ [102]) ∧ [87]) "
+            "⊻ (([84] ⊻ [85] ⊻ [86]) ∧ ([120] ⊻ [88])) ⊻ (([110] ⊻ [111] ⊻ [112] ⊻ [113]) ∧ [109]) Kann"
+        )
+        assert await is_valid_expression(expression, default_test_format, default_test_version) == (True, None)
+        # A part that is invalid is found, even if it is the very last one.
+        is_valid, error_message = await is_valid_expression(
+            expression.replace(" Kann", " U ([501] O [901])"), default_test_format, default_test_version
+        )
+        assert is_valid is False
+        assert error_message is not None and "Hint" in error_message
+
+    @pytest.mark.parametrize("bracket_left", [True, False])
+    async def test_same_result_as_evaluating_everything(self, bracket_left: bool) -> None:
+        """
+        An expression is valid iff all possible content evaluation results can be evaluated.
+        This test evaluates them all for every expression with three operands (the same key may occur several times).
+        It fails if a rule raises an error depending on whether a requirement constraint is fulfilled, because then
+        it's not allowed to look at the operands of a composition independently of each other.
+        """
+
+        async def evaluate_everything(expression: str) -> tuple[bool, str | None] | str:
+            tree = await parse_expression_including_unresolved_subexpressions(expression)
+            keys = extract_categorized_keys_from_tree(tree, sanitize=True)
+            for cer in keys.generate_possible_content_evaluation_results():
+                context = AhbContext.from_content_evaluation_result(cer, default_test_format, default_test_version)
+                try:
+                    await evaluate_ahb_expression_tree(tree, context)
+                except InvalidExpressionError as invalid_expression_error:
+                    return False, invalid_expression_error.error_message
+                except NotImplementedError as not_implemented_error:
+                    return str(not_implemented_error)
+            return True, None
+
+        async def check(expression: str) -> tuple[bool, str | None] | str:
+            try:
+                return await is_valid_expression(expression, default_test_format, default_test_version)
+            except NotImplementedError as not_implemented_error:
+                return str(not_implemented_error)
+
+        keys = ["[1]", "[2]", "[501]", "[901]"]
+        operators = [" U ", " O ", " X ", " "]
+        for a, b, c in product(keys, repeat=3):
+            for first_operator, second_operator in product(operators, repeat=2):
+                if bracket_left:
+                    expression = f"Muss ({a}{first_operator}{b}){second_operator}{c}"
+                else:
+                    expression = f"Muss {a}{first_operator}({b}{second_operator}{c})"
+                assert await check(expression) == await evaluate_everything(expression), expression
+
+    @pytest.mark.parametrize(
+        "expression, expected_result",
+        [pytest.param("[1] U [2]", True), pytest.param("[501] O [901]", False)],
+    )
+    async def test_expression_without_requirement_indicator(self, expression: str, expected_result: bool) -> None:
+        actual = await is_valid_expression(expression, default_test_format, default_test_version)
+        assert actual[0] is expected_result
+
+    async def test_unresolved_package(self) -> None:
+        with pytest.raises(NotImplementedError):
+            await is_valid_expression("Muss [1] U [4P]", default_test_format, default_test_version)
+
+    async def test_key_outside_of_the_valid_ranges(self) -> None:
+        with pytest.raises(ValueError):
+            await is_valid_expression("Muss [1] U [4999]", default_test_format, default_test_version)
