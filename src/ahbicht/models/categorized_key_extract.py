@@ -2,7 +2,7 @@
 Contains the CategorizedKeyExtract and a schema for (de)serialization.
 """
 
-from itertools import combinations, product
+from itertools import product
 
 from pydantic import BaseModel, Field, RootModel, constr
 
@@ -95,58 +95,32 @@ class CategorizedKeyExtract(BaseModel):
         """
         A categorized key extract allows generating nearly all possible content evaluation results,
         except for hints, error messages, resolving packages.
+        The number of results is 2^(format constraints) * 3^(requirement constraints). Examples from the AHBs:
+        ORDERS AHB 1.1b, p. 16, 17102, SG2 LOC DE3225 contains 8 requirement and 2 format constraints: 26244 results.
+        REMADV AHB 1.0a, p. 18, 33003, SG7 FTX contains 24 requirement constraints, which is too many for this method.
         """
-        results: list[ContentEvaluationResult] = []
-        if len(self.format_constraint_keys) == 0 and len(self.requirement_constraint_keys) == 0:
-            return results
-        # for easier debugging below, replace the generators "(" with a materialized lists "["
-        if len(self.format_constraint_keys) > 0:
-            possible_fcs = (
-                z
-                for z in combinations(
-                    product(self.format_constraint_keys, [True, False]), len(self.format_constraint_keys)
-                )
-                # y[0] is the key (and y[1] is the value (true/false))
-                # We only want those combinations where the number of distinct keys == the number of keys present.
-                # To better understand this, try evaluating the following expression in your debugger:
-                #   list(combinations(product(["A", "B", "C"], [True, False]), len(["A", "B", "C"])))
-                # In this (unfiltered) result, you'll find entries with the keys: ('A', 'A', 'B') or ('A', 'B', 'B').
-                # These artefacts will be removed with the following if. Only the ('A', 'B', 'C') entries will pass.
-                if len({y[0] for y in z}) == len(self.format_constraint_keys)
-            )
-        else:
-            possible_fcs = [(("fc_dummy", True),)]  # type: ignore[assignment]
-
-        if len(self.requirement_constraint_keys) > 0:
-            possible_rcs = (
-                z
-                for z in combinations(
-                    product(self.requirement_constraint_keys, ConditionFulfilledValue),
-                    len(self.requirement_constraint_keys),
-                )
-                if len({y[0] for y in z}) == len(self.requirement_constraint_keys)
-            )
-        else:
-            possible_rcs = [(("rc_dummy", ConditionFulfilledValue.NEUTRAL),)]  # type: ignore[assignment]
-
-        for fc_rc_tuple in product(possible_fcs, possible_rcs):
-            # This product would have length 0 if one of the "factors" had length 0.
-            # In order to prevent 'results' to be empty if either the RC or FC list is empty, we added the 'dummy's.
-            result = ContentEvaluationResult(
+        if not self.format_constraint_keys and not self.requirement_constraint_keys:
+            return []
+        # dict.fromkeys removes duplicates and keeps the order
+        fc_keys = list(dict.fromkeys(self.format_constraint_keys))
+        rc_keys = list(dict.fromkeys(self.requirement_constraint_keys))
+        # NEUTRAL is the state of hints and format constraints, never of a requirement constraint
+        possible_rc_values = [value for value in ConditionFulfilledValue if value != ConditionFulfilledValue.NEUTRAL]
+        # Each tuple of values assigns one value to each key. Without any keys, there is exactly one (empty) tuple.
+        possible_fcs = product([True, False], repeat=len(fc_keys))
+        possible_rcs = product(possible_rc_values, repeat=len(rc_keys))
+        return [
+            ContentEvaluationResult(
                 hints={hint_key: f"Hinweis {hint_key}" for hint_key in self.hint_keys},
-                # kvp is short for key value pair
                 format_constraints={
-                    fc_kvp[0]: EvaluatedFormatConstraint(format_constraint_fulfilled=fc_kvp[1])
-                    for fc_kvp in fc_rc_tuple[0]
-                    if fc_kvp[0] != "fc_dummy"
+                    key: EvaluatedFormatConstraint(format_constraint_fulfilled=is_fulfilled)
+                    for key, is_fulfilled in zip(fc_keys, fc_values, strict=True)
                 },
-                requirement_constraints={rc_kvp[0]: rc_kvp[1] for rc_kvp in fc_rc_tuple[1] if rc_kvp[0] != "rc_dummy"},
+                requirement_constraints=dict(zip(rc_keys, rc_values, strict=True)),
                 packages={},  # is always empty because looping over all packages does not make sense in this context
             )
-            if any(x for x in result.requirement_constraints.values() if x == ConditionFulfilledValue.NEUTRAL):
-                continue
-            results.append(result)
-        return results
+            for fc_values, rc_values in product(possible_fcs, possible_rcs)
+        ]
 
 
 CategorizedKeyExtracts = RootModel[list[CategorizedKeyExtract]]
