@@ -53,14 +53,14 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
             conditions_fulfilled=left.conditions_fulfilled & right.conditions_fulfilled
         )
 
-        # Hints are added if the branch is true or neutral
+        # Hints and format constraints do not apply if the branch is unfulfilled
         if evaluated_composition.conditions_fulfilled != ConditionFulfilledValue.UNFULFILLED:
             evaluated_composition.hint = (
                 HintExpressionBuilder(getattr(left, "hint", None)).land(getattr(right, "hint", None)).get_expression()
             )
-        evaluated_composition.format_constraints_expression = (
-            FormatConstraintExpressionBuilder(left).land(right).get_expression()
-        )
+            evaluated_composition.format_constraints_expression = (
+                FormatConstraintExpressionBuilder(left).land(right).get_expression()
+            )
 
         return evaluated_composition
 

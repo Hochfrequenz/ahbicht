@@ -1,0 +1,92 @@
+"""
+Tests that format constraints of a part that is not fulfilled do not apply.
+See the "Allgemeine Festlegungen zu den EDIFACT- und XML-Nachrichten", chapters 3.8 and 6.4.6.
+"""
+
+import pytest
+from efoli import EdifactFormat, EdifactFormatVersion
+
+from ahbicht.content_evaluation.ahb_context import AhbContext
+from ahbicht.expressions.ahb_expression_evaluation import evaluate_ahb_expression_tree
+from ahbicht.expressions.expression_resolver import parse_expression_including_unresolved_subexpressions
+from ahbicht.models.condition_nodes import ConditionFulfilledValue, EvaluatedFormatConstraint
+from ahbicht.models.content_evaluation_result import ContentEvaluationResult
+from ahbicht.models.evaluation_results import AhbExpressionEvaluationResult
+
+_ALL_FORMAT_CONSTRAINTS = {"931", "932", "933", "934", "935", "950", "951", "952"}
+
+
+async def _evaluate(
+    expression: str, fulfilled: set[str], violated_formats: set[str] | None = None
+) -> AhbExpressionEvaluationResult:
+    """evaluates the expression; all other requirement constraints are unfulfilled, all other formats are correct"""
+    content_evaluation_result = ContentEvaluationResult(
+        hints={},
+        requirement_constraints={
+            key: ConditionFulfilledValue.FULFILLED if key in fulfilled else ConditionFulfilledValue.UNFULFILLED
+            for key in ("1", "2", "490", "491", "492", "493")
+        },
+        format_constraints={
+            key: EvaluatedFormatConstraint(format_constraint_fulfilled=False, error_message=f"[{key}] is violated")
+            if key in (violated_formats or set())
+            else EvaluatedFormatConstraint(format_constraint_fulfilled=True)
+            for key in _ALL_FORMAT_CONSTRAINTS
+        },
+    )
+    tree = await parse_expression_including_unresolved_subexpressions(
+        expression, resolve_time_conditions=True, replace_time_conditions=False
+    )
+    context = AhbContext.from_content_evaluation_result(
+        content_evaluation_result, EdifactFormat.UTILMD, EdifactFormatVersion.FV2610
+    )
+    return await evaluate_ahb_expression_tree(tree, ahb_context=context)
+
+
+class TestFormatConstraintsOfUnfulfilledBranches:
+    """
+    The format constraint expression may only contain format constraints of parts that are fulfilled or neutral.
+    """
+
+    @pytest.mark.parametrize(
+        "expression, fulfilled, expected",
+        [
+            pytest.param("([931] U [932] [490]) X ([931] U [933] [491])", {"490"}, "[931] U [932]"),
+            pytest.param("([931] U [932] [490]) X ([931] U [933] [491])", {"491"}, "[931] U [933]"),
+            pytest.param("([950] U [951] [1]) O ([952] [2])", {"2"}, "[952]"),
+            pytest.param("[1] U [950]", {"1"}, "[950]"),
+            pytest.param("[1] U [950]", set(), None),
+            pytest.param("[950] U [1]", set(), None),
+        ],
+    )
+    async def test_expression(self, expression: str, fulfilled: set[str], expected: str | None) -> None:
+        actual = await _evaluate(f"X {expression}", fulfilled)
+        assert actual.requirement_constraint_evaluation_result.requirement_constraints_fulfilled is bool(fulfilled)
+        actual_expression = actual.requirement_constraint_evaluation_result.format_constraints_expression
+        if actual_expression is not None and actual_expression.startswith("("):
+            actual_expression = actual_expression[1:-1]
+        assert actual_expression == expected
+
+    @pytest.mark.parametrize(
+        "time_condition, fulfilled, applicable_format",
+        [
+            pytest.param("UB1", {"490"}, "932", id="UB1, summer"),
+            pytest.param("UB1", {"491"}, "933", id="UB1, winter"),
+            pytest.param("UB2", {"490"}, "934", id="UB2, summer"),
+            pytest.param("UB2", {"491"}, "935", id="UB2, winter"),
+            pytest.param("UB3", {"492", "490"}, "932", id="UB3, Strom, summer"),
+            pytest.param("UB3", {"492", "491"}, "933", id="UB3, Strom, winter"),
+            pytest.param("UB3", {"493", "490"}, "934", id="UB3, Gas, summer"),
+            pytest.param("UB3", {"493", "491"}, "935", id="UB3, Gas, winter"),
+        ],
+    )
+    async def test_time_conditions(self, time_condition: str, fulfilled: set[str], applicable_format: str) -> None:
+        times = {"932", "933", "934", "935"}
+        # the correct time necessarily violates the format constraints of all other times
+        correct = await _evaluate(f"X [{time_condition}]", fulfilled, violated_formats=times - {applicable_format})
+        assert correct.format_constraint_evaluation_result.format_constraints_fulfilled is True
+        wrong_time = await _evaluate(f"X [{time_condition}]", fulfilled, violated_formats=times)
+        assert wrong_time.format_constraint_evaluation_result.format_constraints_fulfilled is False
+        wrong_offset = await _evaluate(
+            f"X [{time_condition}]", fulfilled, violated_formats=(times - {applicable_format}) | {"931"}
+        )
+        assert wrong_offset.format_constraint_evaluation_result.format_constraints_fulfilled is False

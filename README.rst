@@ -154,6 +154,9 @@ Functionality
    element, so not changing the boolean outcome of an expression for the
    evaluation regarding the requirement constraints and raising errors
    when there is no sensible logical outcome of the expression.
+-  Hints and FormatConstraints of a part that is unfulfilled do not apply and
+   are not part of the result. Example: ``([950] U [951] [1]) O ([952] [2])``
+   with only ``[2]`` fulfilled results in the FormatConstraint ``[952]``.
 -  A ``condition_fulfilled`` attribute can also take the value
    ``unknown``.
 -  Brackets e.g. ``([43]O[4])U[5]``
