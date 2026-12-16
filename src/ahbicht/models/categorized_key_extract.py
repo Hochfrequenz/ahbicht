@@ -108,9 +108,9 @@ class CategorizedKeyExtract(BaseModel):
                 hints={hint_key: f"Hinweis {hint_key}" for hint_key in self.hint_keys},
                 format_constraints={
                     key: EvaluatedFormatConstraint(format_constraint_fulfilled=is_fulfilled)
-                    for key, is_fulfilled in zip(self.format_constraint_keys, fc_values)
+                    for key, is_fulfilled in zip(self.format_constraint_keys, fc_values, strict=True)
                 },
-                requirement_constraints=dict(zip(self.requirement_constraint_keys, rc_values)),
+                requirement_constraints=dict(zip(self.requirement_constraint_keys, rc_values, strict=True)),
                 packages={},  # is always empty because looping over all packages does not make sense in this context
             )
             for fc_values, rc_values in product(possible_fcs, possible_rcs)
