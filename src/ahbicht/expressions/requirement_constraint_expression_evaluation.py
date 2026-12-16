@@ -43,6 +43,8 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
     The return value is a ConditionNode whose attribute `conditions_fulfilled` describes whether it is a required field,
     its hints are the gathered hints and its `format_constraint_expression` contains the gathered format constraints
     for the field in a newly built expression.
+    The hints and format constraints of an and_composition or then_also_composition that is unfulfilled are dropped,
+    because they only apply together with the fulfilled requirement constraints.
     """
 
     def and_composition(self, left: TRCTransformerArgument, right: TRCTransformerArgument) -> EvaluatedComposition:
@@ -53,14 +55,17 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
             conditions_fulfilled=left.conditions_fulfilled & right.conditions_fulfilled
         )
 
-        # Hints are added if the branch is true or neutral
+        # Hints and format constraints do not apply if the branch is unfulfilled.
+        # UTILMD AHB Strom 2.2 (edition of 2026-11-19), p. 572, 55557, SG9 QTY DE6060:
+        # "X ([914] ∧ [930] [138]) ⊻ ([926] ∧ [937] [180])"
+        # [914] does not apply if [138] is unfulfilled, although an "and" stands between them.
         if evaluated_composition.conditions_fulfilled != ConditionFulfilledValue.UNFULFILLED:
             evaluated_composition.hint = (
                 HintExpressionBuilder(getattr(left, "hint", None)).land(getattr(right, "hint", None)).get_expression()
             )
-        evaluated_composition.format_constraints_expression = (
-            FormatConstraintExpressionBuilder(left).land(right).get_expression()
-        )
+            evaluated_composition.format_constraints_expression = (
+                FormatConstraintExpressionBuilder(left).land(right).get_expression()
+            )
 
         return evaluated_composition
 
