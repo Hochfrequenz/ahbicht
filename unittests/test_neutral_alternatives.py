@@ -11,6 +11,7 @@ from efoli import EdifactFormat, EdifactFormatVersion
 
 from ahbicht.content_evaluation.ahb_context import AhbContext
 from ahbicht.content_evaluation.expression_check import is_valid_expression
+from ahbicht.expressions import InvalidExpressionError
 from ahbicht.expressions.requirement_constraint_expression_evaluation import requirement_constraint_evaluation
 from ahbicht.models.condition_nodes import ConditionFulfilledValue
 from ahbicht.models.content_evaluation_result import ContentEvaluationResult
@@ -122,6 +123,25 @@ class TestNeutralAlternatives:
     async def test_unknown_with_hints(self, expression: str) -> None:
         actual = await _evaluate(expression, otherwise=ConditionFulfilledValue.UNKNOWN)
         assert actual.requirement_constraints_fulfilled is None
+
+    @pytest.mark.parametrize("value", [value for value in ConditionFulfilledValue if value.name != "NEUTRAL"])
+    @pytest.mark.parametrize("expression", ["[1] O [2]", "[2] O [1]", "[1] X [2]", "[1] O ([2] U [3])"])
+    async def test_requirement_constraint_evaluated_as_neutral(
+        self, expression: str, value: ConditionFulfilledValue
+    ) -> None:
+        """A requirement constraint must not be NEUTRAL. This is an error of the evaluator, not a spelling in an AHB."""
+        content_evaluation_result = ContentEvaluationResult(
+            hints={},
+            format_constraints={},
+            requirement_constraints={
+                "1": value,
+                "2": ConditionFulfilledValue.NEUTRAL,
+                "3": ConditionFulfilledValue.NEUTRAL,
+            },
+        )
+        context = AhbContext.from_content_evaluation_result(content_evaluation_result, _FORMAT, _FORMAT_VERSION)
+        with pytest.raises(InvalidExpressionError):
+            await requirement_constraint_evaluation(expression, context)
 
     async def test_neutral_result_does_not_outweigh_an_unfulfilled_condition(self) -> None:
         actual = await _evaluate("([950] O ([951] [1])) U [2]", "1")

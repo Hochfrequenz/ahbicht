@@ -95,6 +95,7 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
           MSCONS AHB 3.2, p. 111, 13022, SG1: "Soll ([1] ∧ [538]) ∨ [557]"
           The authors probably want such a hint to be evaluated like a requirement constraint. But according to their
           own rules, it is a plain hint. If you find such an expression, please message the EDI@Energy Arbeitsgruppe.
+        - A requirement constraint that was evaluated as NEUTRAL is still rejected next to a boolean value.
         """
         # combining a hint with a format constraint in an or_/xor_composition has no useful result
         if (isinstance(left, Hint) and isinstance(right, UnevaluatedFormatConstraint)) or (
@@ -106,11 +107,21 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
             )
 
         for element, other in ((left, right), (right, left)):
-            if self._is_neutral_with_format_constraints(element) and other.conditions_fulfilled != (
-                ConditionFulfilledValue.NEUTRAL
+            if (
+                element.conditions_fulfilled != ConditionFulfilledValue.NEUTRAL
+                or other.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL
             ):
+                continue
+            if self._is_neutral_with_format_constraints(element):
                 # The element does not depend on any requirement constraint. So it always applies.
                 return EvaluatedComposition(conditions_fulfilled=ConditionFulfilledValue.NEUTRAL)
+            if getattr(element, "hint", None) is None:
+                # Neither a hint nor a format constraint: a requirement constraint was evaluated as NEUTRAL.
+                # That is an error of the evaluator and nothing that could be interpreted.
+                raise InvalidExpressionError(
+                    error_message=f"Combining a neutral element '{element}' with a boolean value {other} "
+                    f"in an {composition} is not implemented as it has no useful result."
+                )
 
         if composition == "or_composition":
             resulting_conditions_fulfilled = left.conditions_fulfilled | right.conditions_fulfilled

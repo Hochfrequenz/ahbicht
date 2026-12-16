@@ -179,7 +179,8 @@ Functionality
    FormatConstraints, the field is required in any case, and the FormatConstraints
    of the other part are added by the same operator if that part is fulfilled. A
    part that only consists of Hints has no influence on the result. This is an
-   interpretation that goes beyond the "Allgemeine Festlegungen".
+   interpretation that goes beyond the "Allgemeine Festlegungen". A
+   RequirementConstraint that was evaluated as neutral is rejected here.
 -  A ``condition_fulfilled`` attribute can also take the value
    ``unknown``.
 -  Brackets e.g. ``([43]O[4])U[5]``
