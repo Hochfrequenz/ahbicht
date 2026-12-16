@@ -1,6 +1,7 @@
 """Tests how evaluators find their evaluation methods"""
 
 from typing import Any
+from unittest.mock import patch
 
 from ahbicht.content_evaluation import evaluators
 from ahbicht.content_evaluation.evaluators import Evaluator
@@ -61,3 +62,12 @@ class TestEvaluators:
         for _ in range(3):
             assert set(_call_all(_Local())) == {"1", "2"}
         dir_spy.assert_called_once_with(_Local)
+
+    def test_method_is_removed_after_the_first_instance(self) -> None:
+        class _Local(_Parent):
+            pass
+
+        # this is what a mock of an evaluation method does
+        with patch.object(_Local, "evaluate_3", lambda self: "patched 3", create=True):
+            assert _call_all(_Local()) == {"1": "parent 1", "2": "parent 2", "3": "patched 3"}
+        assert _call_all(_Local()) == {"1": "parent 1", "2": "parent 2"}

@@ -43,7 +43,7 @@ class Evaluator(ABC):  # subclasses are discovered via evaluate_<condition_key> 
         self.logger: logging.Logger = logging.getLogger(self.__module__)
         self.logger.setLevel(logging.DEBUG)
         for condition_key, method_name in self._get_evaluation_method_names().items():
-            method = getattr(self, method_name)
+            method = getattr(self, method_name, None)  # None, if the method has been removed from the class meanwhile
             if inspect.ismethod(method):
                 self._evaluation_methods[condition_key] = method
         self.logger.info(
