@@ -86,6 +86,10 @@ class TestNeutralAlternatives:
             pytest.param(_P111_13022, [], False),
             pytest.param(_P80_13008_PIA, ["108", "36"], True),
             pytest.param(_P80_13008_PIA, ["108"], False),
+            pytest.param("[1] O ([501] U [502])", ["1"], True),
+            pytest.param("[1] O ([501] U [502])", [], False),
+            pytest.param("([501] U [502]) X [1]", ["1"], True),
+            pytest.param("([501] U [502]) X [1]", [], False),
         ],
     )
     async def test_part_with_hints_has_no_influence(
@@ -96,11 +100,28 @@ class TestNeutralAlternatives:
         assert actual.requirement_is_conditional is True
         assert actual.hints is not None and ("557" in actual.hints or "501" in actual.hints)
 
-    async def test_unknown(self) -> None:
-        with_format_constraints = await _evaluate(_P56_13002, otherwise=ConditionFulfilledValue.UNKNOWN)
-        assert with_format_constraints.requirement_constraints_fulfilled is True
-        only_hints = await _evaluate(_P111_13022, otherwise=ConditionFulfilledValue.UNKNOWN)
-        assert only_hints.requirement_constraints_fulfilled is None
+    @pytest.mark.parametrize(
+        "expression, expected_format_constraints",
+        [
+            pytest.param(_P56_13002, "[902] U [906] O [902]"),
+            pytest.param(_P121_13007, "[902] U [907]"),
+            pytest.param(_P112_13022, "[950] O [922]"),
+        ],
+    )
+    async def test_unknown_with_format_constraints(self, expression: str, expected_format_constraints: str) -> None:
+        """
+        The format constraints of the unknown part are kept after "U" but dropped if there is no operator.
+        Which of them should apply is discussed in https://github.com/Hochfrequenz/ahbicht/issues/921
+        """
+        actual = await _evaluate(expression, otherwise=ConditionFulfilledValue.UNKNOWN)
+        assert actual.requirement_constraints_fulfilled is True
+        assert actual.requirement_is_conditional is False
+        assert _without_brackets(actual.format_constraints_expression) == expected_format_constraints
+
+    @pytest.mark.parametrize("expression", [_P111_13022, "[1] O ([501] U [502])", "([501] U [502]) X [1]"])
+    async def test_unknown_with_hints(self, expression: str) -> None:
+        actual = await _evaluate(expression, otherwise=ConditionFulfilledValue.UNKNOWN)
+        assert actual.requirement_constraints_fulfilled is None
 
     async def test_neutral_result_does_not_outweigh_an_unfulfilled_condition(self) -> None:
         actual = await _evaluate("([950] O ([951] [1])) U [2]", "1")

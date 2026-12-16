@@ -160,8 +160,9 @@ Functionality
    2.1, p. 44). AHBicht does not reject these expressions but reads the missing
    operator as ``and``. This goes beyond the document.
 -  Hints and UnevaluatedFormatConstraints are implemented as ``neutral``
-   element, so not changing the boolean outcome of an expression for the
-   evaluation regarding the requirement constraints and raising errors
+   element. They do not change the boolean outcome of an expression for the
+   evaluation regarding the requirement constraints. The exception are
+   FormatConstraints in an ``or`` or ``exclusive or``, see below. Errors are raised
    when there is no sensible logical outcome of the expression.
 -  Hints and FormatConstraints of an ``and`` or ``then_also`` that is unfulfilled
    are dropped. Example: ``([950] U [951] [1]) O ([952] [2])`` with only ``[2]``
@@ -174,10 +175,11 @@ Functionality
    AHBicht reads it like ``([914] ∧ [937]) [44]``. This goes beyond the document.
 -  Some AHBs connect a part without a RequirementConstraint to a part with one by
    ``or`` or ``exclusive or``, e.g. ``X ([902] ∧ [906]) ∨ ([902] ∧ [907] [48])``
-   (MSCONS AHB 3.2, p. 56). A part with FormatConstraints then always applies; the
-   FormatConstraints of the other part are added if it is fulfilled. A part that
-   only consists of Hints has no influence on the result. The "Allgemeine
-   Festlegungen" do not define this case for FormatConstraints.
+   (MSCONS AHB 3.2, p. 56). If the part without a RequirementConstraint contains
+   FormatConstraints, the field is required in any case, and the FormatConstraints
+   of the other part are added by the same operator if that part is fulfilled. A
+   part that only consists of Hints has no influence on the result. This is an
+   interpretation that goes beyond the "Allgemeine Festlegungen".
 -  A ``condition_fulfilled`` attribute can also take the value
    ``unknown``.
 -  Brackets e.g. ``([43]O[4])U[5]``
@@ -331,9 +333,15 @@ Unknown Neutral Unknown
 +---------+---------+---------------------+-----------------------+
 | A       | B       | A O B               | note                  |
 +=========+=========+=====================+=======================+
-| Neutral | True    | does not make sense |                       |
+| Neutral | True    | Neutral             | A contains format     |
+|         |         |                     | constraints           |
 +---------+---------+---------------------+-----------------------+
-| Neutral | False   | does not make sense |                       |
+| Neutral | True    | True                | A contains only hints |
++---------+---------+---------------------+-----------------------+
+| Neutral | False   | Neutral             | A contains format     |
+|         |         |                     | constraints           |
++---------+---------+---------------------+-----------------------+
+| Neutral | False   | False               | A contains only hints |
 +---------+---------+---------------------+-----------------------+
 | Neutral | Neutral | Neutral             | no or_compositions of |
 |         |         |                     | hint and format       |
@@ -345,7 +353,10 @@ Unknown Neutral Unknown
 +---------+---------+---------------------+-----------------------+
 | Unknown | Unknown | Unknown             |                       |
 +---------+---------+---------------------+-----------------------+
-| Unknown | Neutral | does not make sense |                       |
+| Unknown | Neutral | Neutral             | B contains format     |
+|         |         |                     | constraints           |
++---------+---------+---------------------+-----------------------+
+| Unknown | Neutral | Unknown             | B contains only hints |
 +---------+---------+---------------------+-----------------------+
 
 ``xor_composition``
@@ -354,9 +365,15 @@ Unknown Neutral Unknown
 +---------+---------+---------------------+-----------------------+
 | A       | B       | A X B               | note                  |
 +=========+=========+=====================+=======================+
-| Neutral | True    | does not make sense |                       |
+| Neutral | True    | Neutral             | A contains format     |
+|         |         |                     | constraints           |
 +---------+---------+---------------------+-----------------------+
-| Neutral | False   | does not make sense |                       |
+| Neutral | True    | True                | A contains only hints |
++---------+---------+---------------------+-----------------------+
+| Neutral | False   | Neutral             | A contains format     |
+|         |         |                     | constraints           |
++---------+---------+---------------------+-----------------------+
+| Neutral | False   | False               | A contains only hints |
 +---------+---------+---------------------+-----------------------+
 | Neutral | Neutral | Neutral             | no xor_compositions   |
 |         |         |                     | of hint and format    |
@@ -368,7 +385,10 @@ Unknown Neutral Unknown
 +---------+---------+---------------------+-----------------------+
 | Unknown | Unknown | Unknown             |                       |
 +---------+---------+---------------------+-----------------------+
-| Unknown | Neutral | does not make sense |                       |
+| Unknown | Neutral | Neutral             | B contains format     |
+|         |         |                     | constraints           |
++---------+---------+---------------------+-----------------------+
+| Unknown | Neutral | Unknown             | B contains only hints |
 +---------+---------+---------------------+-----------------------+
 
 Link to automatically generate HintsProvider Json content:

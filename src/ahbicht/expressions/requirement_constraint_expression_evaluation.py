@@ -83,14 +83,15 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
         """
         Determine the condition_fulfilled attribute for or_/xor_compostions.
 
-        The AHBs also combine neutral elements with boolean values. The "Allgemeine Festlegungen" 6.1d do not define
-        what that means for format constraints. AHBicht interprets these expressions, see
+        The AHBs also combine neutral elements with boolean values. AHBicht interprets these expressions, see
         https://github.com/Hochfrequenz/ahbicht/issues/923:
-        - A neutral element with format constraints always applies, so the result is neutral, too.
+        - If the neutral element contains format constraints, the field is required in any case: The result is neutral.
+          This deliberately differs from the "Allgemeine Festlegungen" 6.1d, chapter 6.6, p. 63 f. Read literally, the
+          requirement constraint alone would decide whether the data element has to be given.
           MSCONS AHB 3.2, p. 56, 13002, SG10 QTY DE6060: "X ([902] ∧ [906]) ∨ ([902] ∧ [907] [48])"
           3 decimal places are always allowed, 4 only if [48] is fulfilled.
         - A neutral element that only consists of hints has no influence, the boolean value decides
-          ("Allgemeine Festlegungen" 6.1d, chapter 6.5, p. 62).
+          ("Allgemeine Festlegungen" 6.1d, chapter 6.4.6, p. 61).
           MSCONS AHB 3.2, p. 111, 13022, SG1: "Soll ([1] ∧ [538]) ∨ [557]"
           The authors probably want such a hint to be evaluated like a requirement constraint. But according to their
           own rules, it is a plain hint. If you find such an expression, please message the EDI@Energy Arbeitsgruppe.
