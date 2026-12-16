@@ -53,8 +53,8 @@ class AhbExpressionTransformer(Transformer):  # type: ignore[type-arg]
         return str(condition_expression.value)
 
     def PREFIX_OPERATOR(self, prefix_operator: Token) -> PrefixOperator:
-        """Returns the prefix operator."""
-        return PrefixOperator(prefix_operator.value)
+        """Returns the prefix operator. Some AHBs contain a lower case "x"; it is evaluated like "X"."""
+        return PrefixOperator(prefix_operator.value.upper())
 
     def MODAL_MARK(self, modal_mark: Token) -> ModalMark:
         """Returns the modal mark."""
