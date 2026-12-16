@@ -31,7 +31,7 @@ async def is_valid_expression(  # pylint: disable=too-many-locals
     Pass ``edifact_format`` and ``edifact_format_version``. A fresh ``AhbContext`` is built
     for each possible CER automatically.
 
-    :param expression_or_tree: "Muss [1] U [2]" (returns True)  "Muss ([61]u [584]) o[583]" (returns False)
+    :param expression_or_tree: "Muss [1] U [2]" (returns True)  "Muss [501] o [901]" (returns False)
     :param edifact_format: the EDIFACT format for building per-CER AhbContexts
     :param edifact_format_version: the EDIFACT format version for building per-CER AhbContexts
     :param ahb_context: optional AhbContext; if provided, its edifact_format/version are used to build per-CER contexts

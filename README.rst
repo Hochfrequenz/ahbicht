@@ -150,10 +150,41 @@ Functionality
    FormatConstraints are relevant.
 -  The boolean logic follows 'brackets ``( )`` before ``then_also``
    before ``and`` before ``or``'.
+-  ``then_also`` (no operator) connects FormatConstraints with the part they
+   depend on: ``([950] U [951]) [1]`` means that ``[950]`` and ``[951]`` apply if
+   ``[1]`` is fulfilled. If ``[1]`` is unfulfilled or unknown, they are dropped.
+   Both parts can be compositions, and the order does not matter. For
+   RequirementConstraints and Hints, it has the same meaning as ``and``.
+-  Some AHBs leave out an operator that the "Allgemeine Festlegungen" require,
+   e.g. between two FormatConstraints in ``X [902] [906] ∧ [530]`` (IFTSTA AHB
+   2.1, p. 44). AHBicht does not reject these expressions but reads the missing
+   operator as ``and``. This goes beyond the document.
 -  Hints and UnevaluatedFormatConstraints are implemented as ``neutral``
-   element, so not changing the boolean outcome of an expression for the
-   evaluation regarding the requirement constraints and raising errors
+   element. They do not change the boolean outcome of an expression for the
+   evaluation regarding the requirement constraints. The exception are
+   FormatConstraints in an ``or`` or ``exclusive or``, see below. Errors are raised
    when there is no sensible logical outcome of the expression.
+-  Hints and FormatConstraints of an ``and`` or ``then_also`` that is unfulfilled
+   are dropped. Example: ``([950] U [951] [1]) O ([952] [2])`` with only ``[2]``
+   fulfilled results in the FormatConstraint ``[952]``. An ``exclusive or`` with
+   two fulfilled sides is unfulfilled, too, but keeps them.
+-  Some AHBs write an operator between FormatConstraints and the
+   RequirementConstraint they depend on, e.g. ``[902] ∧ [906] ∧ [151]`` (MSCONS
+   AHB 3.2, p. 56). According to the "Allgemeine Festlegungen" (6.1d, chapter
+   6.4.6, p. 61), there is no operator in this case. AHBicht reads it like
+   ``([902] ∧ [906]) [151]``. The same applies to ``X [914] ∧ [937] ∧ [44]``
+   (UTILMD AHB Strom 2.2, edition of 2026-11-19, p. 181), although ``[44]``
+   describes the value itself and the operator may be intended there. This
+   interpretation goes beyond the document.
+-  Some AHBs connect a part without a RequirementConstraint to a part with one by
+   ``or`` or ``exclusive or``, e.g. ``X ([902] ∧ [906]) ∨ ([902] ∧ [907] [48])``
+   (MSCONS AHB 3.2, p. 56). If the part without a RequirementConstraint contains
+   FormatConstraints, the field is required in any case, and the FormatConstraints
+   of the other part are added by the same operator if that part is fulfilled. A
+   part that only consists of Hints has no influence on the result. This is an
+   interpretation that goes beyond the "Allgemeine Festlegungen". If an
+   evaluator returns neutral for a RequirementConstraint, a part that contains
+   neither Hints nor FormatConstraints is rejected here.
 -  A ``condition_fulfilled`` attribute can also take the value
    ``unknown``.
 -  Brackets e.g. ``([43]O[4])U[5]``
@@ -249,7 +280,7 @@ Definition of terms
 +--------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------+
 | Package Resolver                           | a package resolver is a class that replaces package nodes in a tree with a sub tree that is derived from a package definition. Replacing package nodes with sub trees is referred to as "package expansion"                                                                                                                                                     | Example: "[123P]" is replaced with a tree for "[5]U[6]O[7]"                                             |
 +--------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------+
-| neutral                                    | Hints and UnevaluatedFormat Constraints are seen as neutral as they don't have a condition to be fulfilled or unfulfilled and should not change the requirement outcome. See truth table below.                                                                                                                                                                 |                                                                                                         |
+| neutral                                    | Hints and UnevaluatedFormat Constraints are seen as neutral as they don't have a condition to be fulfilled or unfulfilled and should not change the requirement outcome. See truth table below. Exception: UnevaluatedFormatConstraints in an or/xor.                                                                                                           |                                                                                                         |
 +--------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------+
 | unknown                                    | If the condition can be fulfilled but we don't know (yet) if it is or not. See truth table below.                                                                                                                                                                                                                                                               | "Wenn vorhanden"                                                                                        |
 +--------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------+
@@ -307,9 +338,15 @@ Unknown Neutral Unknown
 +---------+---------+---------------------+-----------------------+
 | A       | B       | A O B               | note                  |
 +=========+=========+=====================+=======================+
-| Neutral | True    | does not make sense |                       |
+| Neutral | True    | Neutral             | A contains format     |
+|         |         |                     | constraints           |
 +---------+---------+---------------------+-----------------------+
-| Neutral | False   | does not make sense |                       |
+| Neutral | True    | True                | A contains only hints |
++---------+---------+---------------------+-----------------------+
+| Neutral | False   | Neutral             | A contains format     |
+|         |         |                     | constraints           |
++---------+---------+---------------------+-----------------------+
+| Neutral | False   | False               | A contains only hints |
 +---------+---------+---------------------+-----------------------+
 | Neutral | Neutral | Neutral             | no or_compositions of |
 |         |         |                     | hint and format       |
@@ -321,7 +358,10 @@ Unknown Neutral Unknown
 +---------+---------+---------------------+-----------------------+
 | Unknown | Unknown | Unknown             |                       |
 +---------+---------+---------------------+-----------------------+
-| Unknown | Neutral | does not make sense |                       |
+| Unknown | Neutral | Neutral             | B contains format     |
+|         |         |                     | constraints           |
++---------+---------+---------------------+-----------------------+
+| Unknown | Neutral | Unknown             | B contains only hints |
 +---------+---------+---------------------+-----------------------+
 
 ``xor_composition``
@@ -330,9 +370,15 @@ Unknown Neutral Unknown
 +---------+---------+---------------------+-----------------------+
 | A       | B       | A X B               | note                  |
 +=========+=========+=====================+=======================+
-| Neutral | True    | does not make sense |                       |
+| Neutral | True    | Neutral             | A contains format     |
+|         |         |                     | constraints           |
 +---------+---------+---------------------+-----------------------+
-| Neutral | False   | does not make sense |                       |
+| Neutral | True    | True                | A contains only hints |
++---------+---------+---------------------+-----------------------+
+| Neutral | False   | Neutral             | A contains format     |
+|         |         |                     | constraints           |
++---------+---------+---------------------+-----------------------+
+| Neutral | False   | False               | A contains only hints |
 +---------+---------+---------------------+-----------------------+
 | Neutral | Neutral | Neutral             | no xor_compositions   |
 |         |         |                     | of hint and format    |
@@ -344,7 +390,10 @@ Unknown Neutral Unknown
 +---------+---------+---------------------+-----------------------+
 | Unknown | Unknown | Unknown             |                       |
 +---------+---------+---------------------+-----------------------+
-| Unknown | Neutral | does not make sense |                       |
+| Unknown | Neutral | Neutral             | B contains format     |
+|         |         |                     | constraints           |
++---------+---------+---------------------+-----------------------+
+| Unknown | Neutral | Unknown             | B contains only hints |
 +---------+---------+---------------------+-----------------------+
 
 Link to automatically generate HintsProvider Json content:

@@ -43,6 +43,8 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
     The return value is a ConditionNode whose attribute `conditions_fulfilled` describes whether it is a required field,
     its hints are the gathered hints and its `format_constraint_expression` contains the gathered format constraints
     for the field in a newly built expression.
+    The hints and format constraints of an and_composition or then_also_composition that is unfulfilled are dropped,
+    because they only apply together with the fulfilled requirement constraints.
     """
 
     def and_composition(self, left: TRCTransformerArgument, right: TRCTransformerArgument) -> EvaluatedComposition:
@@ -53,22 +55,48 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
             conditions_fulfilled=left.conditions_fulfilled & right.conditions_fulfilled
         )
 
-        # Hints are added if the branch is true or neutral
+        # Hints and format constraints do not apply if the branch is unfulfilled.
+        # UTILMD AHB Strom 2.2 (edition of 2026-11-19), p. 572, 55557, SG9 QTY DE6060:
+        # "X ([914] ∧ [930] [138]) ⊻ ([926] ∧ [937] [180])"
+        # [914] does not apply if [138] is unfulfilled, although an "and" stands between them.
         if evaluated_composition.conditions_fulfilled != ConditionFulfilledValue.UNFULFILLED:
             evaluated_composition.hint = (
                 HintExpressionBuilder(getattr(left, "hint", None)).land(getattr(right, "hint", None)).get_expression()
             )
-        evaluated_composition.format_constraints_expression = (
-            FormatConstraintExpressionBuilder(left).land(right).get_expression()
-        )
+            evaluated_composition.format_constraints_expression = (
+                FormatConstraintExpressionBuilder(left).land(right).get_expression()
+            )
 
         return evaluated_composition
+
+    @staticmethod
+    def _is_neutral_with_format_constraints(node: ConditionNode) -> bool:
+        """True iff the node contains format constraints but no requirement constraint"""
+        return node.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL and (
+            isinstance(node, UnevaluatedFormatConstraint)
+            or getattr(node, "format_constraints_expression", None) is not None
+        )
 
     def _or_xor_composition(
         self, left: ConditionNode, right: ConditionNode, composition: Literal["or_composition", "xor_composition"]
     ) -> EvaluatedComposition:
         """
         Determine the condition_fulfilled attribute for or_/xor_compostions.
+
+        The AHBs also combine neutral elements with boolean values. AHBicht interprets these expressions, see
+        https://github.com/Hochfrequenz/ahbicht/issues/923:
+        - If the neutral element contains format constraints, the field is required in any case: The result is neutral.
+          This deliberately differs from the "Allgemeine Festlegungen" 6.1d, chapter 6.6, p. 63 f. Read literally, the
+          requirement constraint alone would decide whether the data element has to be given.
+          MSCONS AHB 3.2, p. 56, 13002, SG10 QTY DE6060: "X ([902] ∧ [906]) ∨ ([902] ∧ [907] [48])"
+          3 decimal places are always allowed, 4 only if [48] is fulfilled.
+        - A neutral element that only consists of hints has no influence, the boolean value decides
+          ("Allgemeine Festlegungen" 6.1d, chapter 6.4.6, p. 61).
+          MSCONS AHB 3.2, p. 111, 13022, SG1: "Soll ([1] ∧ [538]) ∨ [557]"
+          The authors probably want such a hint to be evaluated like a requirement constraint. But according to their
+          own rules, it is a plain hint. If you find such an expression, please message the EDI@Energy Arbeitsgruppe.
+        - A part without hints and format constraints is only neutral if a requirement constraint was evaluated as
+          NEUTRAL. It is still rejected next to a boolean value.
         """
         # combining a hint with a format constraint in an or_/xor_composition has no useful result
         if (isinstance(left, Hint) and isinstance(right, UnevaluatedFormatConstraint)) or (
@@ -79,44 +107,23 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
                 f"{composition} is not implemented as it has no useful result."
             )
 
-        # combining a neutral element with a boolean value in an or_/xor_composition has no useful result
-        if (
-            left.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL
-            and right.conditions_fulfilled != ConditionFulfilledValue.NEUTRAL
-        ) or (
-            right.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL
-            and left.conditions_fulfilled != ConditionFulfilledValue.NEUTRAL
-        ):
-            neutral_element: ConditionNode
-            boolean_element: ConditionNode
-            if right.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL:
-                neutral_element = right
-                boolean_element = left
-            else:
-                neutral_element = left
-                boolean_element = right
-            error_message = (
-                f"Combining a neutral element '{neutral_element}' with a boolean value {boolean_element} "
-                f"in an {composition} is not implemented as it has no useful result."
-            )
-            if isinstance(neutral_element, Hint):
-                # This error is quite popular in AHBs.
-                # The BDEW tends to write stuff like "[123] O [584]" where [123] is a regular RC and [584] is
-                # something like "Verwendung der ID der Markt/Messlokation". Their intention is that the hint on the
-                # right side should be evaluated as if it was a self-referencing Requirement Constraint that
-                # magically evaluates to Fulfilled/Unfulfilled instead of being treated as what it is: A plain hint.
-                # This is similar to what they tried with [93x] (german datetime) format constraints.
-                # But other than the 931-935 FCs this kind of expression is not only a bad idea but also not even
-                # valid according to their own set of rules.
-                # If you encounter such an error in the AHBs, please message the EDI@Energy Arbeitsgruppe to fix it.
-                # The easiest workaround (beyond ignoring it) is probably to convert it to an _xor_ expression:
-                # Instead of "[123] O [584]" write "[983][123] X [984][1]" where
-                # - [1] is an artificial requirement constraint, that should always evaluate to FULFILLED
-                #   (Note that the "[1]" does not exist by default; Here it's just a placeholder for this example.)
-                # - [984] is the proper format constraint that has the same meaning as the hint [584]
-                # - [983] is the complementary FC to [984] ("not [984]")
-                error_message += " This is probably an error in the AHB itself."
-            raise InvalidExpressionError(error_message)
+        for element, other in ((left, right), (right, left)):
+            if (
+                element.conditions_fulfilled != ConditionFulfilledValue.NEUTRAL
+                or other.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL
+            ):
+                continue
+            if self._is_neutral_with_format_constraints(element):
+                # The element does not depend on any requirement constraint. So it always applies.
+                return EvaluatedComposition(conditions_fulfilled=ConditionFulfilledValue.NEUTRAL)
+            if getattr(element, "hint", None) is None:
+                # Neither a hint nor a format constraint: a requirement constraint was evaluated as NEUTRAL.
+                # That is an error of the evaluator and nothing that could be interpreted.
+                raise InvalidExpressionError(
+                    error_message=f"Combining a neutral element '{element}' with a boolean value {other} "
+                    f"in an {composition} is not implemented as it has no useful result."
+                )
+
         if composition == "or_composition":
             resulting_conditions_fulfilled = left.conditions_fulfilled | right.conditions_fulfilled
         elif composition == "xor_composition":
@@ -160,59 +167,35 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
 
         return evaluated_composition
 
-    def _then_also(
-        self,
-        format_constraint: UnevaluatedFormatConstraint,
-        other_condition: type[ConditionNode],
+    def then_also_composition(
+        self, left: TRCTransformerArgument, right: TRCTransformerArgument
     ) -> EvaluatedComposition:
         """
-        Evaluates a boolean condition with a format constraint. The functions name indicates its behaviour:
-        If the `condition_fulfilled` attribute is true, the format constraint has to be fulfilled, too.
-        But it is not directly evaluated but only attached to the evaluated composition such that we keep
-        a strict separation of the Mussfeldprüfung itself and evaluation of format constraints on fields
-        that have been marked obligatory by the (previously run) Mussfeldprüfung but do not affect
-        the result of the Mussfeldprüfung.
+        Evaluates two conditions or compositions that stand next to each other without an operator.
+        Typically, one of them consists of format constraints: If the other one is fulfilled (or neutral, like a hint),
+        then also the format constraints have to be fulfilled.
+        They are not evaluated here but only attached to the evaluated composition such that we keep a strict separation
+        of the Mussfeldprüfung itself and the evaluation of format constraints on fields that have been marked
+        obligatory by the (previously run) Mussfeldprüfung.
         (Things that are obligatory, are obligatory regardless of the format constraints.)
 
-        :param format_constraint: a format constraint
-        :param other_condition: a requirement constraint or hint
-        :return:
-        """
-        if other_condition.conditions_fulfilled != ConditionFulfilledValue.NEUTRAL:
-            evaluated_composition = EvaluatedComposition(conditions_fulfilled=other_condition.conditions_fulfilled)
-            format_constraint_is_required = other_condition.conditions_fulfilled == ConditionFulfilledValue.FULFILLED
-        elif isinstance(other_condition, Hint):
-            evaluated_composition = EvaluatedComposition(
-                conditions_fulfilled=ConditionFulfilledValue.NEUTRAL, hint=other_condition.hint
-            )
-            format_constraint_is_required = True
-        else:
-            raise NotImplementedError(
-                f"Combining Conditions of type {other_condition.__class__} with a "
-                f"{format_constraint.__class__} is not implemented."
-            )
-        if format_constraint_is_required:
-            evaluated_composition.format_constraints_expression = (
-                FormatConstraintExpressionBuilder(format_constraint).land(other_condition).get_expression()
-            )
+        Examples from the AHBs valid from 2026-10-01:
+        - UTILTS AHB 1.1, p. 10: "X ([914] ∧ [937]) [532]", format constraints and a hint
+        - PRICAT AHB 2.1, p. 15: "X ([909] ∧ [937]) (([521] ∧ [34]) ⊻ ([66] ∧ [57]))", both sides are compositions
 
+        Regarding everything else, the missing operator has the same meaning as an "and".
+        The AHBs also leave out operators that the "Allgemeine Festlegungen" require (6.1d, chapter 6.4.6, p. 61).
+        They are read as "and", too, see https://github.com/Hochfrequenz/ahbicht/issues/922:
+        - IFTSTA AHB 2.1, p. 44: "X [902] [906] ∧ [530]", two format constraints
+        - IFTSTA AHB 2.1, p. 21: "X ([UB3] [26] ∧ ([521] ⊻ [522])) ⊻ ([931] [117])", [UB3] and a requirement constraint
+        """
+        evaluated_composition = self.and_composition(left, right)
+        if evaluated_composition.conditions_fulfilled not in (
+            ConditionFulfilledValue.FULFILLED,
+            ConditionFulfilledValue.NEUTRAL,
+        ):
+            evaluated_composition.format_constraints_expression = None
         return evaluated_composition
-
-    def then_also_composition(self, left: type[ConditionNode], right: type[ConditionNode]) -> EvaluatedComposition:
-        """
-        A "then also" composition is typically used for format constraints.
-        It connects an evaluable expression with a format constraint.
-        If the `conditions_fulfilled` attribute evaluates to true,
-        then also the attached format constraint has to be fulfilled.
-        """
-        # pylint: disable=protected-access
-        if isinstance(left, UnevaluatedFormatConstraint):
-            return self._then_also(format_constraint=left, other_condition=right)
-        return self._then_also(
-            format_constraint=right,  # type: ignore[arg-type]
-            # #because typically format constraints are "attached" to the right side of an expression
-            other_condition=left,
-        )  # this might raise the NotImplementedError
 
 
 def evaluate_requirement_constraint_tree(

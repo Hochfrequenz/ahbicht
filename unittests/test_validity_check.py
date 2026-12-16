@@ -15,8 +15,8 @@ class TestValidityCheck:
         [
             pytest.param("Foo", False),
             pytest.param("Muss [1] U [2]", True),
-            pytest.param("Muss [61] O [584]", False),  # connecting a hint with LOR is not valid
-            pytest.param("Muss [123] O [584]", False),
+            pytest.param("Muss [61] O [584]", True),  # the hint has no influence, see issue 923
+            pytest.param("Muss [123] O [584]", True),
             pytest.param("Muss [501] X [999]", False),  # connecting a hint XOR fc is not valid
             pytest.param("Muss [501] O [999]", False),  # connecting a hint LOR fc is not valid
             pytest.param("Muss [983][1] X [984][2]", True),
