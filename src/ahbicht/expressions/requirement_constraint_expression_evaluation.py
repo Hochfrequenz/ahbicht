@@ -55,7 +55,9 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
             conditions_fulfilled=left.conditions_fulfilled & right.conditions_fulfilled
         )
 
-        # Hints and format constraints do not apply if the branch is unfulfilled
+        # Hints and format constraints do not apply if the branch is unfulfilled.
+        # UTILMD AHB Strom 2.2, p. 572: "X ([914] ∧ [930] [138]) ⊻ ([926] ∧ [937] [180])"
+        # [914] does not apply if [138] is unfulfilled, although an "and" stands between them.
         if evaluated_composition.conditions_fulfilled != ConditionFulfilledValue.UNFULFILLED:
             evaluated_composition.hint = (
                 HintExpressionBuilder(getattr(left, "hint", None)).land(getattr(right, "hint", None)).get_expression()

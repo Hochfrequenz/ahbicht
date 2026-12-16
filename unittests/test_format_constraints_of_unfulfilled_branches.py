@@ -1,6 +1,10 @@
 """
 Tests that format constraints of a part that is not fulfilled do not apply.
-See the "Allgemeine Festlegungen zu den EDIFACT- und XML-Nachrichten", chapters 3.8 and 6.4.6.
+See the "Allgemeine Festlegungen zu den EDIFACT- und XML-Nachrichten" 6.1d,
+chapters 3.8 (p. 40 to 44) and 6.4.6 (p. 61).
+
+The tests name the source of published expressions: AHB and version (valid from 2026-10-01), page of the PDF,
+Prüfidentifikator and data element. All other expressions are constructed.
 """
 
 import pytest
@@ -13,7 +17,7 @@ from ahbicht.models.condition_nodes import ConditionFulfilledValue, EvaluatedFor
 from ahbicht.models.content_evaluation_result import ContentEvaluationResult
 from ahbicht.models.evaluation_results import AhbExpressionEvaluationResult
 
-_ALL_FORMAT_CONSTRAINTS = {"931", "932", "933", "934", "935", "950", "951", "952"}
+_ALL_FORMAT_CONSTRAINTS = {"914", "926", "930", "931", "932", "933", "934", "935", "937", "950", "951", "952"}
 
 
 async def _evaluate(
@@ -27,7 +31,7 @@ async def _evaluate(
         hints={},
         requirement_constraints={
             key: ConditionFulfilledValue.FULFILLED if key in fulfilled else otherwise
-            for key in ("1", "2", "490", "491", "492", "493")
+            for key in ("1", "2", "22", "44", "138", "180", "490", "491", "492", "493")
         },
         format_constraints={
             key: EvaluatedFormatConstraint(format_constraint_fulfilled=False, error_message=f"[{key}] is violated")
@@ -53,8 +57,19 @@ class TestFormatConstraintsOfUnfulfilledBranches:
     @pytest.mark.parametrize(
         "expression, fulfilled, expected",
         [
+            # [UB1] as defined in the "Allgemeine Festlegungen" 6.1d, chapter 3.8, p. 40
             pytest.param("([931] U [932] [490]) X ([931] U [933] [491])", {"490"}, "[931] U [932]"),
             pytest.param("([931] U [932] [490]) X ([931] U [933] [491])", {"491"}, "[931] U [933]"),
+            # UTILMD AHB Strom 2.2 (2026-11-19), p. 572, 55557 and 55559, SG9 QTY DE6060
+            pytest.param("([914] ∧ [930] [138]) ⊻ ([926] ∧ [937] [180])", {"138"}, "[914] U [930]"),
+            pytest.param("([914] ∧ [930] [138]) ⊻ ([926] ∧ [937] [180])", {"180"}, "[926] U [937]"),
+            # UTILMD AHB Strom 2.2 (2026-11-19), p. 181 and others, e.g. 55136, SG4 STS DE9012
+            # The operator in front of [44] is against the rules: https://github.com/Hochfrequenz/ahbicht/issues/924
+            pytest.param("[914] ∧ [937] ∧ [44]", {"44"}, "[914] U [937]"),
+            pytest.param("[914] ∧ [937] ∧ [44]", set(), None),
+            # UTILMD AHB Strom 2.2 (2026-11-19), p. 186 and others, e.g. 55109, SG8 SEQ DE1050: without the operator
+            pytest.param("[914] ∧ [937] [22]", {"22"}, "[914] U [937]"),
+            pytest.param("[914] ∧ [937] [22]", set(), None),
             pytest.param("([950] U [951] [1]) O ([952] [2])", {"2"}, "[952]"),
             pytest.param("[1] U [950]", {"1"}, "[950]"),
             pytest.param("[1] U [950]", set(), None),
@@ -94,6 +109,7 @@ class TestFormatConstraintsOfUnfulfilledBranches:
     )
     async def test_time_conditions(self, time_condition: str, fulfilled: set[str], applicable_format: str) -> None:
         times = {"932", "933", "934", "935"}
+        # "Allgemeine Festlegungen" 6.1d, chapter 3.8: [UB1] p. 40 f., [UB2] p. 42 f., [UB3] p. 44 f.
         # the correct time necessarily violates the format constraints of all other times
         correct = await _evaluate(f"X [{time_condition}]", fulfilled, violated_formats=times - {applicable_format})
         assert correct.requirement_constraint_evaluation_result.requirement_constraints_fulfilled is True
