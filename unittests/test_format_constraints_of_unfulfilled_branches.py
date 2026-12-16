@@ -3,7 +3,7 @@ Tests that format constraints of a part that is not fulfilled do not apply.
 See the "Allgemeine Festlegungen zu den EDIFACT- und XML-Nachrichten" 6.1d,
 chapters 3.8 (p. 40 to 44) and 6.4.6 (p. 61).
 
-The tests name the source of published expressions: AHB and version (valid from 2026-10-01), page of the PDF,
+The tests name the source of published expressions: AHB and version with the date of the edition, page of the PDF,
 Prüfidentifikator and data element. All other expressions are constructed.
 """
 
@@ -63,11 +63,11 @@ class TestFormatConstraintsOfUnfulfilledBranches:
             # UTILMD AHB Strom 2.2 (2026-11-19), p. 572, 55557 and 55559, SG9 QTY DE6060
             pytest.param("([914] ∧ [930] [138]) ⊻ ([926] ∧ [937] [180])", {"138"}, "[914] U [930]"),
             pytest.param("([914] ∧ [930] [138]) ⊻ ([926] ∧ [937] [180])", {"180"}, "[926] U [937]"),
-            # UTILMD AHB Strom 2.2 (2026-11-19), p. 181 and others, e.g. 55136, SG4 STS DE9012
+            # UTILMD AHB Strom 2.2 (2026-11-19), p. 181 and others, e.g. 55220, SG4 STS DE9012
             # The operator in front of [44] is against the rules: https://github.com/Hochfrequenz/ahbicht/issues/924
             pytest.param("[914] ∧ [937] ∧ [44]", {"44"}, "[914] U [937]"),
             pytest.param("[914] ∧ [937] ∧ [44]", set(), None),
-            # UTILMD AHB Strom 2.2 (2026-11-19), p. 186 and others, e.g. 55109, SG8 SEQ DE1050: without the operator
+            # UTILMD AHB Strom 2.2 (2026-11-19), p. 186 and others, e.g. 55220, SG6 RFF DE1154: without the operator
             pytest.param("[914] ∧ [937] [22]", {"22"}, "[914] U [937]"),
             pytest.param("[914] ∧ [937] [22]", set(), None),
             pytest.param("([950] U [951] [1]) O ([952] [2])", {"2"}, "[952]"),
