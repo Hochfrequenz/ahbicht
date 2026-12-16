@@ -77,6 +77,11 @@ class TestAHBExpressionEvaluation:
             pytest.param("U[1]", PrefixOperator.U, True, True, None, None),
             pytest.param("U[1]U[2]", PrefixOperator.U, False, True, None, None),
             pytest.param("X[1]U[2]U[3]O[4]", PrefixOperator.X, False, True, None, None),
+            # PARTIN AHB 1.1, p. 80, 37014, SG4 FTX DE4451, code Z13 (and in two more AHBs valid from 2026-10-01)
+            pytest.param("x", PrefixOperator.X, True, False, None, None),
+            pytest.param("x[1]", PrefixOperator.X, True, True, None, None),
+            pytest.param("o[2]", PrefixOperator.O, False, True, None, None),
+            pytest.param("u[1]", PrefixOperator.U, True, True, None, None),
             pytest.param("Muss([1]O[2])U[3]Soll[2]Kann[2]O[4]", ModalMark.MUSS, True, True, None, None),
             pytest.param("muss([1]o[2])u[3]soll[2]kann[2]O[4]", ModalMark.MUSS, True, True, None, None),
             pytest.param("Muss[2]Soll[2]", ModalMark.SOLL, False, True, None, None),
