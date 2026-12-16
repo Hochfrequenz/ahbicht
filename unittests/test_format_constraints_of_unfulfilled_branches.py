@@ -69,6 +69,11 @@ class TestFormatConstraintsOfUnfulfilledBranches:
             actual_expression = actual_expression[1:-1]
         assert actual_expression == expected
 
+    async def test_exclusive_or_with_two_fulfilled_sides_keeps_the_format_constraints(self) -> None:
+        actual = await _evaluate("X ([950] [1]) X ([951] [2])", {"1", "2"})
+        assert actual.requirement_constraint_evaluation_result.requirement_constraints_fulfilled is False
+        assert actual.requirement_constraint_evaluation_result.format_constraints_expression == "[950] X [951]"
+
     async def test_unknown_keeps_the_format_constraint(self) -> None:
         actual = await _evaluate("X [1] U [950]", set(), otherwise=ConditionFulfilledValue.UNKNOWN)
         assert actual.requirement_constraint_evaluation_result.requirement_constraints_fulfilled is None
