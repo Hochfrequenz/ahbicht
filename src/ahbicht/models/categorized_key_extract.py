@@ -96,7 +96,7 @@ class CategorizedKeyExtract(BaseModel):
         A categorized key extract allows generating nearly all possible content evaluation results,
         except for hints, error messages, resolving packages.
         The number of results is 2^(format constraints) * 3^(requirement constraints). Examples from the AHBs:
-        ORDERS AHB 1.1b, p. 16, 17102, SG2 LOC DE3225 contains 8 requirement constraints: at least 6561 results.
+        ORDERS AHB 1.1b, p. 16, 17102, SG2 LOC DE3225 contains 8 requirement and 2 format constraints: 26244 results.
         REMADV AHB 1.0a, p. 18, 33003, SG7 FTX contains 24 requirement constraints, which is too many for this method.
         """
         if not self.format_constraint_keys and not self.requirement_constraint_keys:
