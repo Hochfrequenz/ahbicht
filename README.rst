@@ -150,6 +150,11 @@ Functionality
    FormatConstraints are relevant.
 -  The boolean logic follows 'brackets ``( )`` before ``then_also``
    before ``and`` before ``or``'.
+-  ``then_also`` (no operator) connects FormatConstraints with the part they
+   depend on, in any order: ``([950] U [951]) [1]`` means that ``[950]`` and
+   ``[951]`` apply if ``[1]`` is fulfilled. Both parts can be compositions. For
+   RequirementConstraints and Hints, it has the same meaning as ``and``. Two
+   FormatConstraints need an operator between them, so ``[950] [951]`` is invalid.
 -  Hints and UnevaluatedFormatConstraints are implemented as ``neutral``
    element, so not changing the boolean outcome of an expression for the
    evaluation regarding the requirement constraints and raising errors

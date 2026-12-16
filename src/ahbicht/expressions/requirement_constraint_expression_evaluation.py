@@ -160,59 +160,46 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
 
         return evaluated_composition
 
-    def _then_also(
-        self,
-        format_constraint: UnevaluatedFormatConstraint,
-        other_condition: type[ConditionNode],
+    @staticmethod
+    def _consists_of_format_constraints_only(node: TRCTransformerArgument) -> bool:
+        """Returns true iff the node is a format constraint or a composition of nothing but format constraints"""
+        if isinstance(node, UnevaluatedFormatConstraint):
+            return True
+        return (
+            isinstance(node, EvaluatedComposition)
+            and node.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL
+            and node.format_constraints_expression is not None
+            and node.hint is None
+        )
+
+    def then_also_composition(
+        self, left: TRCTransformerArgument, right: TRCTransformerArgument
     ) -> EvaluatedComposition:
         """
-        Evaluates a boolean condition with a format constraint. The functions name indicates its behaviour:
-        If the `condition_fulfilled` attribute is true, the format constraint has to be fulfilled, too.
-        But it is not directly evaluated but only attached to the evaluated composition such that we keep
-        a strict separation of the Mussfeldprüfung itself and evaluation of format constraints on fields
-        that have been marked obligatory by the (previously run) Mussfeldprüfung but do not affect
-        the result of the Mussfeldprüfung.
+        Evaluates two conditions or compositions that stand next to each other without an operator.
+        Typically, one of them consists of format constraints: If the other one is fulfilled (or neutral, like a hint),
+        then also the format constraints have to be fulfilled.
+        They are not evaluated here but only attached to the evaluated composition such that we keep a strict separation
+        of the Mussfeldprüfung itself and the evaluation of format constraints on fields that have been marked
+        obligatory by the (previously run) Mussfeldprüfung.
         (Things that are obligatory, are obligatory regardless of the format constraints.)
 
-        :param format_constraint: a format constraint
-        :param other_condition: a requirement constraint or hint
-        :return:
+        Regarding the requirement constraints, the missing operator has the same meaning as an "and".
         """
-        if other_condition.conditions_fulfilled != ConditionFulfilledValue.NEUTRAL:
-            evaluated_composition = EvaluatedComposition(conditions_fulfilled=other_condition.conditions_fulfilled)
-            format_constraint_is_required = other_condition.conditions_fulfilled == ConditionFulfilledValue.FULFILLED
-        elif isinstance(other_condition, Hint):
-            evaluated_composition = EvaluatedComposition(
-                conditions_fulfilled=ConditionFulfilledValue.NEUTRAL, hint=other_condition.hint
+        if self._consists_of_format_constraints_only(left) and self._consists_of_format_constraints_only(right):
+            left_expression = FormatConstraintExpressionBuilder(left).get_expression()
+            right_expression = FormatConstraintExpressionBuilder(right).get_expression()
+            raise InvalidExpressionError(
+                f"The format constraints '{left_expression}' and '{right_expression}' stand next to each other without "
+                "an operator. Format constraints have to be combined with 'U' or 'X'."
             )
-            format_constraint_is_required = True
-        else:
-            raise NotImplementedError(
-                f"Combining Conditions of type {other_condition.__class__} with a "
-                f"{format_constraint.__class__} is not implemented."
-            )
-        if format_constraint_is_required:
-            evaluated_composition.format_constraints_expression = (
-                FormatConstraintExpressionBuilder(format_constraint).land(other_condition).get_expression()
-            )
-
+        evaluated_composition = self.and_composition(left, right)
+        if evaluated_composition.conditions_fulfilled not in (
+            ConditionFulfilledValue.FULFILLED,
+            ConditionFulfilledValue.NEUTRAL,
+        ):
+            evaluated_composition.format_constraints_expression = None
         return evaluated_composition
-
-    def then_also_composition(self, left: type[ConditionNode], right: type[ConditionNode]) -> EvaluatedComposition:
-        """
-        A "then also" composition is typically used for format constraints.
-        It connects an evaluable expression with a format constraint.
-        If the `conditions_fulfilled` attribute evaluates to true,
-        then also the attached format constraint has to be fulfilled.
-        """
-        # pylint: disable=protected-access
-        if isinstance(left, UnevaluatedFormatConstraint):
-            return self._then_also(format_constraint=left, other_condition=right)
-        return self._then_also(
-            format_constraint=right,  # type: ignore[arg-type]
-            # #because typically format constraints are "attached" to the right side of an expression
-            other_condition=left,
-        )  # this might raise the NotImplementedError
 
 
 def evaluate_requirement_constraint_tree(
