@@ -18,16 +18,23 @@ _FORMAT = EdifactFormat.UTILMD
 _FORMAT_VERSION = EdifactFormatVersion.FV2610
 
 
-async def _evaluate(expression: str, *fulfilled: str) -> RequirementConstraintEvaluationResult:
-    """evaluates the expression; only the given Voraussetzungen are fulfilled"""
+# as defined in the "Allgemeine Festlegungen", chapter 3.8
+_UB1 = "(([931] U [932] [490]) X ([931] U [933] [491]))"
+_UB3 = (
+    "(([931] U [932] [492] U [490]) X ([931] U [933] [492] U [491])"
+    " X ([931] U [934] [493] U [490]) X ([931] U [935] [493] U [491]))"
+)
+
+
+async def _evaluate(
+    expression: str, *fulfilled: str, otherwise: ConditionFulfilledValue = ConditionFulfilledValue.UNFULFILLED
+) -> RequirementConstraintEvaluationResult:
+    """evaluates the expression; the given Voraussetzungen are fulfilled, all others are `otherwise`"""
     content_evaluation_result = ContentEvaluationResult(
         hints={str(key): f"Hinweis {key}" for key in range(500, 600)},
         format_constraints={},
         requirement_constraints={
-            str(key): ConditionFulfilledValue.FULFILLED
-            if str(key) in fulfilled
-            else ConditionFulfilledValue.UNFULFILLED
-            for key in range(1, 500)
+            str(key): ConditionFulfilledValue.FULFILLED if str(key) in fulfilled else otherwise for key in range(1, 500)
         },
     )
     context = AhbContext.from_content_evaluation_result(content_evaluation_result, _FORMAT, _FORMAT_VERSION)
@@ -110,7 +117,8 @@ class TestThenAlsoComposition:
         assert actual.hints is None
 
     @pytest.mark.parametrize(
-        "expression", ["[950] [951]", "([950] U [951]) [952]", "[952] ([950] X [951])", "[902] [906] U [530]"]
+        "expression",
+        ["[950] [951]", "([950] U [951]) [952]", "[952] ([950] X [951])", "[902] [906] U [530]", "[950] [951] [1]"],
     )
     async def test_format_constraints_need_an_operator(self, expression: str) -> None:
         with pytest.raises(InvalidExpressionError, match="without an operator"):
@@ -132,17 +140,79 @@ class TestThenAlsoComposition:
         assert await is_valid_expression(expression, _FORMAT, _FORMAT_VERSION) == (True, None)
 
     async def test_published_spellings_of_the_same_rule_are_equivalent(self) -> None:
-        """The UTILTS AHB contains both spellings with the same condition texts."""
+        """
+        The UTILTS AHB contains both spellings with the same condition texts.
+        The case that [34] is unfulfilled belongs to https://github.com/Hochfrequenz/ahbicht/issues/918
+        """
         assert await _evaluate("([964] U [965]) [34] U [507]", "34") == await _evaluate(
             "([964] U [965] [34]) U [507]", "34"
         )
 
-    async def test_published_expression_uses_every_requirement_constraint(self) -> None:
-        """IFTSTA: X ([UB3] [26] ∧ ([521] ⊻ [522])) ⊻ ([931] [117]), where [26] had no influence"""
-        ub3 = "([932] [492] X [934] [493])"
-        expression = f"({ub3} [26] U ([521] X [522])) X ([931] [117])"
-        assert (await _evaluate(expression, "492", "26")).requirement_constraints_fulfilled is True
-        assert (await _evaluate(expression, "492")).requirement_constraints_fulfilled is False
+    async def test_iftsta_uses_every_requirement_constraint(self) -> None:
+        """[26] had no influence"""
+        expression = f"({_UB3} [26] U ([521] X [522])) X ([931] [117])"
+        assert (await _evaluate(expression, "492", "490", "26")).requirement_constraints_fulfilled is True
+        assert (await _evaluate(expression, "492", "490")).requirement_constraints_fulfilled is False
+
+    async def test_mscons_uses_every_requirement_constraint(self) -> None:
+        """[152] had no influence"""
+        expression = (
+            "(([902] U [937] [46] U [573]) O ([902] U [907] [48] U [62]) O ([910] U [906] [62]) [152])"
+            " X ([902] U [906] U [151])"
+        )
+        assert (await _evaluate(expression, "62", "152")).requirement_constraints_fulfilled is True
+        assert (await _evaluate(expression, "62")).requirement_constraints_fulfilled is False
+
+    async def test_published_hints_are_kept(self) -> None:
+        assert (await _evaluate(f"{_UB1} [579]", "490")).hints == "Hinweis 579"
+        mscons = await _evaluate("[950] (([514] O [518]) U ([35] O ([32] U [77])))", "35")
+        assert mscons.hints == "Hinweis 514 oder Hinweis 518"
+
+    async def test_format_constraint_next_to_time_condition(self) -> None:
+        """
+        UTILMD: X [956] [UB1]
+        The definition of [UB1] contains Voraussetzungen, so the expression is valid if [UB1] is expanded.
+        By default, [UB1] is replaced with the format constraint [932]. Then an operator is missing.
+        """
+        assert (await _evaluate(f"[956] {_UB1}", "490")).requirement_constraints_fulfilled is True
+        is_valid, error_message = await is_valid_expression("X [956] [UB1]", _FORMAT, _FORMAT_VERSION)
+        assert is_valid is False
+        assert error_message is not None and "without an operator" in error_message
+
+    async def test_neutral_group_or_conditional_group_is_invalid(self) -> None:
+        """MSCONS; this is the existing rule for a neutral element and a boolean value in an or_composition"""
+        expression = "X ([902] U [907]) O (([910] U [907]) ([49] O [50]))"
+        is_valid, error_message = await is_valid_expression(expression, _FORMAT, _FORMAT_VERSION)
+        assert is_valid is False
+        assert error_message is not None and "no useful result" in error_message
+
+    @pytest.mark.parametrize("expression", ["[950] ([1] U [500])", "([1] U [500]) [950]"])
+    async def test_unknown(self, expression: str) -> None:
+        actual = await _evaluate(expression, otherwise=ConditionFulfilledValue.UNKNOWN)
+        assert actual.requirement_constraints_fulfilled is None
+        assert actual.requirement_is_conditional is None
+        assert actual.format_constraints_expression is None
+        assert actual.hints == "Hinweis 500"
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "([950] [1]) [951]",
+            "[1] [950] [951]",
+            "[950] [1] [951]",
+            "([950] U [500]) [951]",
+            "[950] [500] [951]",
+            "([950] [1]) ([951] [2])",
+        ],
+    )
+    async def test_only_adjacent_pure_format_constraints_need_an_operator(self, expression: str) -> None:
+        """
+        An expression is evaluated from left to right. As soon as one side contains anything else than format
+        constraints, the format constraints of both sides apply together.
+        """
+        actual = await _evaluate(expression, "1", "2")
+        assert actual.requirement_constraints_fulfilled is True
+        assert actual.format_constraints_expression == "[950] U [951]"
 
 
 def _without_outer_brackets(expression: str | None) -> str | None:
