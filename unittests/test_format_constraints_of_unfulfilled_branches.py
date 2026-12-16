@@ -17,13 +17,16 @@ _ALL_FORMAT_CONSTRAINTS = {"931", "932", "933", "934", "935", "950", "951", "952
 
 
 async def _evaluate(
-    expression: str, fulfilled: set[str], violated_formats: set[str] | None = None
+    expression: str,
+    fulfilled: set[str],
+    violated_formats: set[str] | None = None,
+    otherwise: ConditionFulfilledValue = ConditionFulfilledValue.UNFULFILLED,
 ) -> AhbExpressionEvaluationResult:
-    """evaluates the expression; all other requirement constraints are unfulfilled, all other formats are correct"""
+    """evaluates the expression; all other requirement constraints are `otherwise`, all other formats are correct"""
     content_evaluation_result = ContentEvaluationResult(
         hints={},
         requirement_constraints={
-            key: ConditionFulfilledValue.FULFILLED if key in fulfilled else ConditionFulfilledValue.UNFULFILLED
+            key: ConditionFulfilledValue.FULFILLED if key in fulfilled else otherwise
             for key in ("1", "2", "490", "491", "492", "493")
         },
         format_constraints={
@@ -66,6 +69,11 @@ class TestFormatConstraintsOfUnfulfilledBranches:
             actual_expression = actual_expression[1:-1]
         assert actual_expression == expected
 
+    async def test_unknown_keeps_the_format_constraint(self) -> None:
+        actual = await _evaluate("X [1] U [950]", set(), otherwise=ConditionFulfilledValue.UNKNOWN)
+        assert actual.requirement_constraint_evaluation_result.requirement_constraints_fulfilled is None
+        assert actual.requirement_constraint_evaluation_result.format_constraints_expression == "[950]"
+
     @pytest.mark.parametrize(
         "time_condition, fulfilled, applicable_format",
         [
@@ -83,6 +91,11 @@ class TestFormatConstraintsOfUnfulfilledBranches:
         times = {"932", "933", "934", "935"}
         # the correct time necessarily violates the format constraints of all other times
         correct = await _evaluate(f"X [{time_condition}]", fulfilled, violated_formats=times - {applicable_format})
+        assert correct.requirement_constraint_evaluation_result.requirement_constraints_fulfilled is True
+        assert correct.requirement_constraint_evaluation_result.format_constraints_expression in (
+            f"[931] U [{applicable_format}]",
+            f"([931] U [{applicable_format}])",
+        )
         assert correct.format_constraint_evaluation_result.format_constraints_fulfilled is True
         wrong_time = await _evaluate(f"X [{time_condition}]", fulfilled, violated_formats=times)
         assert wrong_time.format_constraint_evaluation_result.format_constraints_fulfilled is False

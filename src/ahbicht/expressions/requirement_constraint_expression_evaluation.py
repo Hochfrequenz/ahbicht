@@ -43,6 +43,8 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
     The return value is a ConditionNode whose attribute `conditions_fulfilled` describes whether it is a required field,
     its hints are the gathered hints and its `format_constraint_expression` contains the gathered format constraints
     for the field in a newly built expression.
+    The hints and format constraints of an and_composition or then_also_composition that is unfulfilled are dropped,
+    because they only apply together with the fulfilled requirement constraints.
     """
 
     def and_composition(self, left: TRCTransformerArgument, right: TRCTransformerArgument) -> EvaluatedComposition:
