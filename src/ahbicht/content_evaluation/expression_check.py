@@ -53,11 +53,16 @@ def _get_possible_results(tree: Tree[Token], possible_nodes: Mapping[str, list[C
     """
     Returns one example for each distinguishable result that the tree can have.
 
-    There are only a few of them per (sub)tree, no matter how many conditions it contains. So the effort grows linearly
-    with the length of the expression, whereas the number of possible content evaluation results grows exponentially.
+    There are only a few of them per (sub)tree, no matter how many conditions it contains. So the number of calls of the
+    composition methods grows linearly with the length of the expression, whereas the number of possible content
+    evaluation results grows exponentially. (The examples contain the hints and format constraints of their subtree as
+    strings. The time to copy them is irrelevant for the length of the expressions in the AHBs.)
     The results of the subtrees are combined as if they were independent of each other, although the same key may occur
-    in both. This does not matter, because the composition methods only raise errors depending on the types of the nodes
-    and on whether they are neutral. Both follow from the structure of the expression, not from the fulfilled values.
+    in both. This is correct as long as the following holds:
+    - The composition methods only raise errors depending on the types of the nodes and on whether they are neutral.
+    - The type of the result of a composition is always the same, and whether it is neutral does not depend on which of
+      the values FULFILLED, UNFULFILLED or UNKNOWN the requirement constraints have.
+    If a composition method ever raises an error because of a specific value, keys that occur twice need special care.
     """
     if tree.data == "condition":
         return possible_nodes[tree.children[0].value]  # type: ignore[union-attr]
