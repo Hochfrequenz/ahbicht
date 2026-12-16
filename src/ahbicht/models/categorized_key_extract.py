@@ -98,19 +98,22 @@ class CategorizedKeyExtract(BaseModel):
         """
         if not self.format_constraint_keys and not self.requirement_constraint_keys:
             return []
+        # dict.fromkeys removes duplicates and keeps the order
+        fc_keys = list(dict.fromkeys(self.format_constraint_keys))
+        rc_keys = list(dict.fromkeys(self.requirement_constraint_keys))
         # NEUTRAL is the state of hints and format constraints, never of a requirement constraint
         possible_rc_values = [value for value in ConditionFulfilledValue if value != ConditionFulfilledValue.NEUTRAL]
         # Each tuple of values assigns one value to each key. Without any keys, there is exactly one (empty) tuple.
-        possible_fcs = product([True, False], repeat=len(self.format_constraint_keys))
-        possible_rcs = product(possible_rc_values, repeat=len(self.requirement_constraint_keys))
+        possible_fcs = product([True, False], repeat=len(fc_keys))
+        possible_rcs = product(possible_rc_values, repeat=len(rc_keys))
         return [
             ContentEvaluationResult(
                 hints={hint_key: f"Hinweis {hint_key}" for hint_key in self.hint_keys},
                 format_constraints={
                     key: EvaluatedFormatConstraint(format_constraint_fulfilled=is_fulfilled)
-                    for key, is_fulfilled in zip(self.format_constraint_keys, fc_values, strict=True)
+                    for key, is_fulfilled in zip(fc_keys, fc_values, strict=True)
                 },
-                requirement_constraints=dict(zip(self.requirement_constraint_keys, rc_values, strict=True)),
+                requirement_constraints=dict(zip(rc_keys, rc_values, strict=True)),
                 packages={},  # is always empty because looping over all packages does not make sense in this context
             )
             for fc_values, rc_values in product(possible_fcs, possible_rcs)
