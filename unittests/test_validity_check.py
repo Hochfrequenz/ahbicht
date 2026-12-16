@@ -36,6 +36,8 @@ class TestValidityCheck:
                 "X ([950] [509] ∧ ([64] V [70])) V ([960] [522] ∧ [71] ∧ [53])", True
             ),  # nur echt mit 'V' statt LOR
             pytest.param("X [1P0..n]", True),
+            pytest.param("x", True),  # lower case, e.g. PARTIN AHB 1.1, p. 80, 37014, SG4 FTX DE4451, code Z13
+            pytest.param("x [1]", True),
             pytest.param("Muss [1] Soll [501] O [901]", False),  # only the second modal mark is invalid
             pytest.param("Muss [501] O [901] Soll [1]", False),  # only the first modal mark is invalid
         ],
