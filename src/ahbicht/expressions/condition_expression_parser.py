@@ -12,7 +12,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from lark import Lark, Token, Tree
-from lark.exceptions import UnexpectedCharacters, UnexpectedEOF
+from lark.exceptions import UnexpectedCharacters, UnexpectedEOF, UnexpectedToken
 
 from ahbicht.condition_node_distinction import derive_condition_node_type
 from ahbicht.expressions import parsing_logger
@@ -24,36 +24,41 @@ from ahbicht.utility_functions import tree_copy
 if TYPE_CHECKING:
     from ahbicht.content_evaluation.ahb_context import AhbContext
 
+# There is one rule per operator, from the weakest binding (or) to the strongest (no operator at all). This way the grammar
+# is unambiguous and can be parsed with LALR, whose effort grows linearly with the length of the expression.
 GRAMMAR = r"""
-?expression: expression "O"i expression -> or_composition
-            | expression "∨" expression -> or_composition // the logical or
-            | expression "V"i expression -> or_composition // a 'v' for those who first chose to introduce logical symbols like ∨ but now can't find them on their keyboard
-            | expression "X"i expression -> xor_composition
-            | expression "⊻" expression -> xor_composition
-            | expression "U"i expression -> and_composition
-            | expression "∧" expression -> and_composition
-            | expression expression -> then_also_composition
-            | brackets
+?expression: or_expression
+?or_expression: xor_expression
+            | or_expression _OR xor_expression -> or_composition
+?xor_expression: and_expression
+            | xor_expression _XOR and_expression -> xor_composition
+?and_expression: then_also_expression
+            | and_expression _AND then_also_expression -> and_composition
+?then_also_expression: operand
+            | then_also_expression operand -> then_also_composition
+?operand: "(" expression ")"
             | package
             | condition
             | time_condition
-?brackets: "(" expression ")"
 time_condition: "[" TIME_CONDITION_KEY "]" // a rule for point in time-conditions
 package: "[" PACKAGE_KEY REPEATABILITY? "]" // a rule for packages
 condition: "[" CONDITION_KEY "]" // a rule for condition keys
+_OR: "O"i | "∨" | "V"i // the logical or; a 'v' for those who first chose to introduce logical symbols like ∨ but now can't find them on their keyboard
+_XOR: "X"i | "⊻"
+_AND: "U"i | "∧"
 TIME_CONDITION_KEY: /UB(1|2|3)/ // a terminal for "übergreifende Bedingungen für Zeitpunktangaben"
 CONDITION_KEY: INT // a TERMINAL for all the remaining ints (lower priority)
-REPEATABILITY: /\d+\.{2}(?:([1-9]\d*)|n)/ // a terminal for repetitions n..m with n>=0 and m>n or m=="n"
-PACKAGE_KEY: INT "P" // a TERMINAL for all INTs followed by "P" (high priority)
+REPEATABILITY.2: /\d+\.{2}(?:([1-9]\d*)|n)/ // a terminal for repetitions n..m with n>=0 and m>n or m=="n"
+PACKAGE_KEY.3: INT "P" // a TERMINAL for all INTs followed by "P" (high priority)
 %import common.INT
 %import common.WS
 %ignore WS  // WS = whitespace
 """
-_parser = Lark(GRAMMAR, start="expression")
+_parser = Lark(GRAMMAR, start="expression", parser="lalr")
 
 
 @tree_copy
-@lru_cache(maxsize=1024)
+@lru_cache(maxsize=4096)  # more than the number of different expressions in all AHBs of one format version
 def parse_condition_expression_to_tree(condition_expression: str) -> Tree[Token]:
     """
     Parse a given condition expression with the help of the here defined grammar to a lark tree.
@@ -69,7 +74,7 @@ def parse_condition_expression_to_tree(condition_expression: str) -> Tree[Token]
         condition_expression = sanitize_expression(condition_expression)
         parsed_tree = _parser.parse(condition_expression)
         parsing_logger.debug("Successfully parsed '%s' as condition expression", condition_expression)
-    except (UnexpectedEOF, UnexpectedCharacters, TypeError) as eof:
+    except (UnexpectedEOF, UnexpectedCharacters, UnexpectedToken, TypeError) as eof:
         parsing_logger.warning(
             "The condition expression is syntactically incorrect: '%s'", condition_expression, exc_info=eof
         )
