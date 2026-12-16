@@ -5,6 +5,7 @@ from typing import Optional
 import pytest
 
 from ahbicht.content_evaluation.ahb_context import AhbContext
+from ahbicht.content_evaluation.rc_evaluators import MissingConditionKeyError
 from ahbicht.models.condition_nodes import EvaluatedFormatConstraint
 from ahbicht.models.content_evaluation_result import ContentEvaluationResult
 from unittests.defaults import default_test_format, default_test_version
@@ -53,5 +54,7 @@ class TestCerBasedRcEvaluator:
             actual = await fc_evaluator.evaluate_single_format_constraint(condition_key)
             assert actual == expected_result
         else:
-            with pytest.raises(NotImplementedError):
+            with pytest.raises(MissingConditionKeyError) as exc_info:
                 await fc_evaluator.evaluate_single_format_constraint(condition_key)
+            assert exc_info.value.condition_key == condition_key
+            assert str(exc_info.value) == f"No result was provided for condition '{condition_key}'."

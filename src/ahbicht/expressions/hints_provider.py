@@ -16,6 +16,7 @@ from efoli import EdifactFormat, EdifactFormatVersion
 
 from ahbicht.condition_node_distinction import PACKAGE_1P_HINT_KEY
 from ahbicht.content_evaluation.evaluationdatatypes import EvaluatableData
+from ahbicht.content_evaluation.rc_evaluators import MissingConditionKeyError
 
 # pylint: disable = too-few-public-methods
 from ahbicht.models.condition_nodes import Hint
@@ -80,7 +81,9 @@ class HintsProvider(ABC):
         for key, value in zip(condition_keys, results, strict=False):
             if value is None:
                 if raise_key_error:
-                    raise KeyError(f"There seems to be no hint implemented with condition key '{key}'.")
+                    raise MissingConditionKeyError(
+                        key, f"There seems to be no hint implemented with condition key '{key}'."
+                    )
             else:
                 result[key] = Hint(hint=value, condition_key=key)
         self.logger.debug("Found %i hints for %s", len(results), ", ".join(result.keys()))
