@@ -8,7 +8,7 @@ import pytest
 from ahbicht.condition_node_builder import ConditionNodeBuilder
 from ahbicht.content_evaluation.ahb_context import AhbContext
 from ahbicht.content_evaluation.evaluationdatatypes import EvaluationContext
-from ahbicht.content_evaluation.rc_evaluators import DictBasedRcEvaluator, RcEvaluator
+from ahbicht.content_evaluation.rc_evaluators import DictBasedRcEvaluator, MissingConditionKeyError, RcEvaluator
 from ahbicht.expressions.hints_provider import DictBasedHintsProvider, HintsProvider, JsonFileHintsProvider
 from ahbicht.models.condition_nodes import (
     ConditionFulfilledValue,
@@ -102,10 +102,11 @@ class TestConditionNodeBuilder:
         # it is possible that a hint with [500] will be implemented in the future as not all hints are collected yet.
         # If test fails, look up if hint exist. And if hint list is completed take one that does not exist.
         condition_node_builder = ConditionNodeBuilder(condition_keys, ahb_context=ahb_context)
-        with pytest.raises(KeyError) as excinfo:
+        with pytest.raises(MissingConditionKeyError) as excinfo:
             _ = await condition_node_builder._build_hint_nodes()
 
-        assert "There seems to be no hint implemented with condition key '500'." in str(excinfo.value)
+        assert excinfo.value.condition_key == "500"
+        assert str(excinfo.value) == "No result was provided for condition '500'."
 
     def test_build_unevaluated_format_constraint_nodes(self, ahb_context: AhbContext) -> None:
         """Tests that unevaluated format constraints nodes are build correctly."""

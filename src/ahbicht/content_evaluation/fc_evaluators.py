@@ -18,6 +18,7 @@ from typing import Any
 from ahbicht.content_evaluation.evaluationdatatypes import EvaluatableData
 from ahbicht.content_evaluation.evaluators import Evaluator
 from ahbicht.content_evaluation.german_strom_and_gas_tag import has_no_utc_offset, is_xtag_limit
+from ahbicht.content_evaluation.rc_evaluators import MissingConditionKeyError
 from ahbicht.models.condition_nodes import EvaluatedFormatConstraint
 from ahbicht.models.content_evaluation_result import ContentEvaluationResult
 from ahbicht.models.evaluation_results import FormatConstraintEvaluationResult
@@ -168,7 +169,7 @@ class DictBasedFcEvaluator(FcEvaluator):
         try:
             return self._results[condition_key]
         except KeyError as key_error:
-            raise NotImplementedError(f"No result was provided for {condition_key}.") from key_error
+            raise MissingConditionKeyError(condition_key) from key_error
 
     def get_evaluation_method(self, condition_key: str) -> Callable[..., Any] | None:
         """
@@ -200,7 +201,7 @@ class ContentEvaluationResultBasedFcEvaluator(FcEvaluator):
             self.logger.debug("Retrieving key %s' from Content Evaluation Result", condition_key)
             return content_evaluation_result.format_constraints[condition_key]
         except KeyError as key_error:
-            raise NotImplementedError(f"No result was provided for {condition_key}.") from key_error
+            raise MissingConditionKeyError(condition_key) from key_error
 
     def get_evaluation_method(self, condition_key: str) -> Callable[..., Any] | None:
         async def evaluation_method() -> EvaluatedFormatConstraint:

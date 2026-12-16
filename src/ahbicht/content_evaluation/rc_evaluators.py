@@ -20,6 +20,7 @@ class MissingConditionKeyError(KeyError):
     """
     Raised when a caller asks to evaluate a condition key for which no result was provided.
     This is a caller/input error — the caller referenced condition X but did not supply a state for X.
+    It applies to all kinds of conditions: Voraussetzungen, Formatbedingungen and Hinweise (no text).
     It is intentionally distinct from :class:`NotImplementedError` (which signals an unimplemented feature),
     so that consumers can map this to a 4xx HTTP response rather than a 5xx.
     """
