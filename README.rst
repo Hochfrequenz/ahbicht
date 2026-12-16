@@ -160,7 +160,8 @@ Functionality
    two fulfilled sides is unfulfilled, too, but keeps them.
 -  Some AHBs write an operator between FormatConstraints and the
    RequirementConstraint they depend on, e.g. ``X [914] ∧ [937] ∧ [44]`` (UTILMD
-   AHB Strom 2.2, p. 181), although the "Allgemeine Festlegungen" do not allow it.
+   AHB Strom 2.2, edition of 2026-11-19, p. 181), although the "Allgemeine
+   Festlegungen" do not allow it.
    AHBicht reads it like ``([914] ∧ [937]) [44]``. This goes beyond the document.
 -  A ``condition_fulfilled`` attribute can also take the value
    ``unknown``.
