@@ -95,7 +95,8 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
           MSCONS AHB 3.2, p. 111, 13022, SG1: "Soll ([1] ∧ [538]) ∨ [557]"
           The authors probably want such a hint to be evaluated like a requirement constraint. But according to their
           own rules, it is a plain hint. If you find such an expression, please message the EDI@Energy Arbeitsgruppe.
-        - A requirement constraint that was evaluated as NEUTRAL is still rejected next to a boolean value.
+        - A part without hints and format constraints is only neutral if a requirement constraint was evaluated as NEUTRAL.
+          It is still rejected next to a boolean value.
         """
         # combining a hint with a format constraint in an or_/xor_composition has no useful result
         if (isinstance(left, Hint) and isinstance(right, UnevaluatedFormatConstraint)) or (
