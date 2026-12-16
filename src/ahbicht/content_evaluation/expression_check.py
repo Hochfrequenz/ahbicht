@@ -59,7 +59,8 @@ def _get_possible_results(tree: Tree[Token], possible_nodes: Mapping[str, list[C
     strings. The time to copy them is irrelevant for the length of the expressions in the AHBs.)
     The results of the subtrees are combined as if they were independent of each other, although the same key may occur
     in both. This is correct as long as the following holds:
-    - The composition methods only raise errors depending on the types of the nodes and on whether they are neutral.
+    - The composition methods only raise errors depending on the types of the nodes, on whether they are neutral and, if
+      they are, on whether they have hints or format constraints.
     - The type of the result of a composition is always the same, and whether it is neutral does not depend on which of
       the values FULFILLED, UNFULFILLED or UNKNOWN the requirement constraints have.
     If a composition method ever raises an error because of a specific value, keys that occur twice need special care.
