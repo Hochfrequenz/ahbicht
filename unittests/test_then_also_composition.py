@@ -1,6 +1,12 @@
 """
 Tests conditions that stand next to each other without an operator.
-The expected results follow the "Allgemeine Festlegungen zu den EDIFACT- und XML-Nachrichten", chapter 6.4.6.
+The expected results follow the "Allgemeine Festlegungen zu den EDIFACT- und XML-Nachrichten" 6.1d,
+chapter 6.4.6, p. 61.
+Where the AHBs leave out an operator that this chapter requires, it is read as "U":
+https://github.com/Hochfrequenz/ahbicht/issues/922
+
+The tests name the source of published expressions: AHB and version (valid from 2026-10-01), page of the PDF,
+Prüfidentifikator and data element. All other expressions are constructed.
 """
 
 import pytest
@@ -8,7 +14,6 @@ from efoli import EdifactFormat, EdifactFormatVersion
 
 from ahbicht.content_evaluation.ahb_context import AhbContext
 from ahbicht.content_evaluation.expression_check import is_valid_expression
-from ahbicht.expressions import InvalidExpressionError
 from ahbicht.expressions.requirement_constraint_expression_evaluation import requirement_constraint_evaluation
 from ahbicht.models.condition_nodes import ConditionFulfilledValue
 from ahbicht.models.content_evaluation_result import ContentEvaluationResult
@@ -18,7 +23,7 @@ _FORMAT = EdifactFormat.UTILMD
 _FORMAT_VERSION = EdifactFormatVersion.FV2610
 
 
-# as defined in the "Allgemeine Festlegungen", chapter 3.8
+# as defined in the "Allgemeine Festlegungen" 6.1d, chapter 3.8, p. 40 ([UB1]) and p. 44 ([UB3])
 _UB1 = "(([931] U [932] [490]) X ([931] U [933] [491]))"
 _UB3 = (
     "(([931] U [932] [492] U [490]) X ([931] U [933] [492] U [491])"
@@ -117,22 +122,35 @@ class TestThenAlsoComposition:
         assert actual.hints is None
 
     @pytest.mark.parametrize(
-        "expression",
-        ["[950] [951]", "([950] U [951]) [952]", "[952] ([950] X [951])", "[902] [906] U [530]", "[950] [951] [1]"],
+        "expression, expected_format_constraints",
+        [
+            pytest.param("[950] [951]", "[950] U [951]"),
+            pytest.param("([950] U [951]) [952]", "([950] U [951]) U [952]"),
+            pytest.param("[952] ([950] X [951])", "[952] U ([950] X [951])"),
+            # IFTSTA AHB 2.1, p. 44, 21035, SG16 QTY DE6060
+            # [902] Format: Wert darf nur positiv oder 0 sein, [906] Format: max. 3 Nachkommastellen
+            pytest.param("[902] [906] U [530]", "[902] U [906]"),
+        ],
     )
-    async def test_format_constraints_need_an_operator(self, expression: str) -> None:
-        with pytest.raises(InvalidExpressionError, match="without an operator"):
-            await _evaluate(expression)
-        is_valid, error_message = await is_valid_expression(f"X {expression}", _FORMAT, _FORMAT_VERSION)
-        assert is_valid is False
-        assert error_message is not None and "without an operator" in error_message
+    async def test_missing_operator_between_format_constraints(
+        self, expression: str, expected_format_constraints: str
+    ) -> None:
+        actual = await _evaluate(expression)
+        assert actual.requirement_constraints_fulfilled is True
+        assert actual.requirement_is_conditional is False
+        assert _without_outer_brackets(actual.format_constraints_expression) == expected_format_constraints
+        assert await is_valid_expression(f"X {expression}", _FORMAT, _FORMAT_VERSION) == (True, None)
 
     @pytest.mark.parametrize(
         "expression",
         [
+            # UTILTS AHB 1.1, p. 10, 25010, SG5 STS DE9012
             pytest.param("X ([914] ∧ [937]) [532]", id="UTILTS, Hinweis"),
+            # UTILTS AHB 1.1, p. 35, 25005, SG8 DTM DE2380
             pytest.param("X ([931] [31] ∧ [32] ∧ [33]) ⊻ (([964] ∧ [965]) [34] ∧ [507])", id="UTILTS, Voraussetzung"),
+            # PRICAT AHB 2.1, p. 15 and 25, 27002, SG40 RNG DE6162
             pytest.param("X ([909] ∧ [937]) (([521] ∧ [34]) ⊻ ([66] ∧ [57]))", id="PRICAT"),
+            # MSCONS AHB 3.2, p. 132, 13027, SG6 LOC DE3225
             pytest.param("X ([950] ([514] ∨ [518])) ∨ ([951] [510]) ∨ ([960] [575])", id="MSCONS"),
         ],
     )
@@ -141,7 +159,8 @@ class TestThenAlsoComposition:
 
     async def test_published_spellings_of_the_same_rule_are_equivalent(self) -> None:
         """
-        The UTILTS AHB contains both spellings with the same condition texts.
+        UTILTS AHB 1.1 contains both spellings with the same condition texts, each in SG8 DTM DE2380:
+        "([964] ∧ [965]) [34] ∧ [507]" on p. 35 (25005), "([964] ∧ [965] [34]) ∧ [507]" on p. 37 and 39 (25008, 25009).
         The case that [34] is unfulfilled belongs to https://github.com/Hochfrequenz/ahbicht/issues/918
         """
         assert await _evaluate("([964] U [965]) [34] U [507]", "34") == await _evaluate(
@@ -149,13 +168,21 @@ class TestThenAlsoComposition:
         )
 
     async def test_iftsta_uses_every_requirement_constraint(self) -> None:
-        """[26] had no influence"""
+        """
+        IFTSTA AHB 2.1, p. 21, 21010, SG15 DTM DE2380: X ([UB3] [26] ∧ ([521] ⊻ [522])) ⊻ ([931] [117])
+        [26] Wenn MP-ID in SG1 NAD+MR in der Rolle NB
+        [26] had no influence on the result.
+        """
         expression = f"({_UB3} [26] U ([521] X [522])) X ([931] [117])"
         assert (await _evaluate(expression, "492", "490", "26")).requirement_constraints_fulfilled is True
         assert (await _evaluate(expression, "492", "490")).requirement_constraints_fulfilled is False
 
     async def test_mscons_uses_every_requirement_constraint(self) -> None:
-        """[152] had no influence"""
+        """
+        MSCONS AHB 3.2, p. 56, 13009, SG10 QTY DE6060
+        [152] Wenn BGM+7 (Prozessdatenbericht) vorhanden
+        [152] had no influence on the result.
+        """
         expression = (
             "(([902] U [937] [46] U [573]) O ([902] U [907] [48] U [62]) O ([910] U [906] [62]) [152])"
             " X ([902] U [906] U [151])"
@@ -164,23 +191,26 @@ class TestThenAlsoComposition:
         assert (await _evaluate(expression, "62")).requirement_constraints_fulfilled is False
 
     async def test_published_hints_are_kept(self) -> None:
+        # ORDERS AHB 1.1b, p. 83, 17011, DTM DE2380: X [UB1] [579]
         assert (await _evaluate(f"{_UB1} [579]", "490")).hints == "Hinweis 579"
+        # MSCONS AHB 3.2, p. 71, 13025, SG6 LOC DE3225
         mscons = await _evaluate("[950] (([514] O [518]) U ([35] O ([32] U [77])))", "35")
         assert mscons.hints == "Hinweis 514 oder Hinweis 518"
 
     async def test_format_constraint_next_to_time_condition(self) -> None:
         """
-        UTILMD: X [956] [UB1]
-        The definition of [UB1] contains Voraussetzungen, so the expression is valid if [UB1] is expanded.
-        By default, [UB1] is replaced with the format constraint [932]. Then an operator is missing.
+        UTILMD AHB Strom 1.2a (FV2410), 55218 and others, SG4 DTM DE2380: X [956] [UB1]
+        By default, [UB1] is replaced with the format constraint [932].
         """
         assert (await _evaluate(f"[956] {_UB1}", "490")).requirement_constraints_fulfilled is True
-        is_valid, error_message = await is_valid_expression("X [956] [UB1]", _FORMAT, _FORMAT_VERSION)
-        assert is_valid is False
-        assert error_message is not None and "without an operator" in error_message
+        assert await is_valid_expression("X [956] [UB1]", _FORMAT, _FORMAT_VERSION) == (True, None)
 
     async def test_neutral_group_or_conditional_group_is_invalid(self) -> None:
-        """MSCONS; this is the existing rule for a neutral element and a boolean value in an or_composition"""
+        """
+        MSCONS AHB 3.2, p. 121, 13007, SG10 QTY DE6060
+        The rule for a neutral element and a boolean value in an or_composition is older.
+        Whether ahbicht should interpret such expressions is discussed in https://github.com/Hochfrequenz/ahbicht/issues/923
+        """
         expression = "X ([902] U [907]) O (([910] U [907]) ([49] O [50]))"
         is_valid, error_message = await is_valid_expression(expression, _FORMAT, _FORMAT_VERSION)
         assert is_valid is False
@@ -203,13 +233,10 @@ class TestThenAlsoComposition:
             "([950] U [500]) [951]",
             "[950] [500] [951]",
             "([950] [1]) ([951] [2])",
+            "[950] [951] [1]",
         ],
     )
-    async def test_only_adjacent_pure_format_constraints_need_an_operator(self, expression: str) -> None:
-        """
-        An expression is evaluated from left to right. As soon as one side contains anything else than format
-        constraints, the format constraints of both sides apply together.
-        """
+    async def test_position_of_format_constraints_does_not_matter(self, expression: str) -> None:
         actual = await _evaluate(expression, "1", "2")
         assert actual.requirement_constraints_fulfilled is True
         assert actual.format_constraints_expression == "[950] U [951]"

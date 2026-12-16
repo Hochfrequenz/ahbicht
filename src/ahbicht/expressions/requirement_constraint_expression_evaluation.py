@@ -160,18 +160,6 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
 
         return evaluated_composition
 
-    @staticmethod
-    def _consists_of_format_constraints_only(node: TRCTransformerArgument) -> bool:
-        """Returns true iff the node is a format constraint or a composition of nothing but format constraints"""
-        if isinstance(node, UnevaluatedFormatConstraint):
-            return True
-        return (
-            isinstance(node, EvaluatedComposition)
-            and node.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL
-            and node.format_constraints_expression is not None
-            and node.hint is None
-        )
-
     def then_also_composition(
         self, left: TRCTransformerArgument, right: TRCTransformerArgument
     ) -> EvaluatedComposition:
@@ -184,15 +172,16 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
         obligatory by the (previously run) Mussfeldprüfung.
         (Things that are obligatory, are obligatory regardless of the format constraints.)
 
-        Regarding the requirement constraints, the missing operator has the same meaning as an "and".
+        Examples from the AHBs valid from 2026-10-01:
+        - UTILTS AHB 1.1, p. 10: "X ([914] ∧ [937]) [532]", format constraints and a hint
+        - PRICAT AHB 2.1, p. 15: "X ([909] ∧ [937]) (([521] ∧ [34]) ⊻ ([66] ∧ [57]))", both sides are compositions
+
+        Regarding everything else, the missing operator has the same meaning as an "and".
+        The AHBs also leave out operators that the "Allgemeine Festlegungen" require (6.1d, chapter 6.4.6, p. 61).
+        They are read as "and", too, see https://github.com/Hochfrequenz/ahbicht/issues/922:
+        - IFTSTA AHB 2.1, p. 44: "X [902] [906] ∧ [530]", two format constraints
+        - IFTSTA AHB 2.1, p. 21: "X ([UB3] [26] ∧ ([521] ⊻ [522])) ⊻ ([931] [117])", [UB3] and a requirement constraint
         """
-        if self._consists_of_format_constraints_only(left) and self._consists_of_format_constraints_only(right):
-            left_expression = FormatConstraintExpressionBuilder(left).get_expression()
-            right_expression = FormatConstraintExpressionBuilder(right).get_expression()
-            raise InvalidExpressionError(
-                f"The format constraints '{left_expression}' and '{right_expression}' stand next to each other without "
-                "an operator. Format constraints have to be combined with 'U' or 'X'."
-            )
         evaluated_composition = self.and_composition(left, right)
         if evaluated_composition.conditions_fulfilled not in (
             ConditionFulfilledValue.FULFILLED,

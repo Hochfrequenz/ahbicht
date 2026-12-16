@@ -155,10 +155,10 @@ Functionality
    ``[1]`` is fulfilled. If ``[1]`` is unfulfilled or unknown, they are dropped.
    Both parts can be compositions, and the order does not matter. For
    RequirementConstraints and Hints, it has the same meaning as ``and``.
--  Two parts that consist of nothing but FormatConstraints need an operator
-   between them: ``[950] [951]`` is invalid. This is only checked for parts that
-   stand directly next to each other, read from left to right:
-   ``[950] [951] [1]`` is invalid, but ``[1] [950] [951]`` is evaluated.
+-  Some AHBs leave out an operator that the "Allgemeine Festlegungen" require,
+   e.g. between two FormatConstraints in ``X [902] [906] ∧ [530]`` (IFTSTA AHB
+   2.1, p. 44). AHBicht does not reject these expressions but reads the missing
+   operator as ``and``.
 -  Hints and UnevaluatedFormatConstraints are implemented as ``neutral``
    element, so not changing the boolean outcome of an expression for the
    evaluation regarding the requirement constraints and raising errors
