@@ -17,7 +17,22 @@ from ahbicht.models.condition_nodes import ConditionFulfilledValue, EvaluatedFor
 from ahbicht.models.content_evaluation_result import ContentEvaluationResult
 from ahbicht.models.evaluation_results import AhbExpressionEvaluationResult
 
-_ALL_FORMAT_CONSTRAINTS = {"914", "926", "930", "931", "932", "933", "934", "935", "937", "950", "951", "952"}
+_ALL_FORMAT_CONSTRAINTS = {
+    "902",
+    "906",
+    "914",
+    "926",
+    "930",
+    "931",
+    "932",
+    "933",
+    "934",
+    "935",
+    "937",
+    "950",
+    "951",
+    "952",
+}
 
 
 async def _evaluate(
@@ -31,7 +46,7 @@ async def _evaluate(
         hints={},
         requirement_constraints={
             key: ConditionFulfilledValue.FULFILLED if key in fulfilled else otherwise
-            for key in ("1", "2", "22", "44", "138", "180", "490", "491", "492", "493")
+            for key in ("1", "2", "22", "44", "138", "151", "180", "490", "491", "492", "493")
         },
         format_constraints={
             key: EvaluatedFormatConstraint(format_constraint_fulfilled=False, error_message=f"[{key}] is violated")
@@ -63,8 +78,12 @@ class TestFormatConstraintsOfUnfulfilledBranches:
             # UTILMD AHB Strom 2.2 (2026-11-19), p. 572, 55557 and 55559, SG9 QTY DE6060
             pytest.param("([914] ∧ [930] [138]) ⊻ ([926] ∧ [937] [180])", {"138"}, "[914] U [930]"),
             pytest.param("([914] ∧ [930] [138]) ⊻ ([926] ∧ [937] [180])", {"180"}, "[926] U [937]"),
+            # MSCONS AHB 3.2, p. 56, 13009, SG10 QTY DE6060 (last part); [151]: "Wenn BGM+Z27 [...] vorhanden"
+            # There should be no operator in front of [151]: https://github.com/Hochfrequenz/ahbicht/issues/924
+            pytest.param("[902] ∧ [906] ∧ [151]", {"151"}, "[902] U [906]"),
+            pytest.param("[902] ∧ [906] ∧ [151]", set(), None),
             # UTILMD AHB Strom 2.2 (2026-11-19), p. 181 and others, e.g. 55220, SG4 STS DE9012
-            # The operator in front of [44] is against the rules: https://github.com/Hochfrequenz/ahbicht/issues/924
+            # [44] describes the value itself. The operator in front of it may be intended, see the same issue.
             pytest.param("[914] ∧ [937] ∧ [44]", {"44"}, "[914] U [937]"),
             pytest.param("[914] ∧ [937] ∧ [44]", set(), None),
             # UTILMD AHB Strom 2.2 (2026-11-19), p. 186 and others, e.g. 55220, SG6 RFF DE1154: without the operator

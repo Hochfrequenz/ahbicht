@@ -169,10 +169,13 @@ Functionality
    fulfilled results in the FormatConstraint ``[952]``. An ``exclusive or`` with
    two fulfilled sides is unfulfilled, too, but keeps them.
 -  Some AHBs write an operator between FormatConstraints and the
-   RequirementConstraint they depend on, e.g. ``X [914] ∧ [937] ∧ [44]`` (UTILMD
-   AHB Strom 2.2, edition of 2026-11-19, p. 181), although the "Allgemeine
-   Festlegungen" do not allow it.
-   AHBicht reads it like ``([914] ∧ [937]) [44]``. This goes beyond the document.
+   RequirementConstraint they depend on, e.g. ``[902] ∧ [906] ∧ [151]`` (MSCONS
+   AHB 3.2, p. 56). According to the "Allgemeine Festlegungen" (6.1d, chapter
+   6.4.6, p. 61), there is no operator in this case. AHBicht reads it like
+   ``([902] ∧ [906]) [151]``. The same applies to ``X [914] ∧ [937] ∧ [44]``
+   (UTILMD AHB Strom 2.2, edition of 2026-11-19, p. 181), although ``[44]``
+   describes the value itself and the operator may be intended there. This
+   interpretation goes beyond the document.
 -  Some AHBs connect a part without a RequirementConstraint to a part with one by
    ``or`` or ``exclusive or``, e.g. ``X ([902] ∧ [906]) ∨ ([902] ∧ [907] [48])``
    (MSCONS AHB 3.2, p. 56). If the part without a RequirementConstraint contains
