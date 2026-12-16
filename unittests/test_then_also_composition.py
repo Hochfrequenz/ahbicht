@@ -199,7 +199,7 @@ class TestThenAlsoComposition:
 
     async def test_format_constraint_next_to_time_condition(self) -> None:
         """
-        UTILMD AHB Strom 1.2a (FV2410), 55218 and others, SG4 DTM DE2380: X [956] [UB1]
+        UTILMD AHB Strom 1.2a (FV2410), p. 93, 55218, SG4 DTM DE2380: X [956] [UB1]
         By default, [UB1] is replaced with the format constraint [932].
         """
         assert (await _evaluate(f"[956] {_UB1}", "490")).requirement_constraints_fulfilled is True

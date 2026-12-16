@@ -158,7 +158,7 @@ Functionality
 -  Some AHBs leave out an operator that the "Allgemeine Festlegungen" require,
    e.g. between two FormatConstraints in ``X [902] [906] ∧ [530]`` (IFTSTA AHB
    2.1, p. 44). AHBicht does not reject these expressions but reads the missing
-   operator as ``and``.
+   operator as ``and``. This goes beyond the document.
 -  Hints and UnevaluatedFormatConstraints are implemented as ``neutral``
    element, so not changing the boolean outcome of an expression for the
    evaluation regarding the requirement constraints and raising errors
