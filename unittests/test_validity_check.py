@@ -19,6 +19,10 @@ class TestValidityCheck:
             pytest.param("Muss [123] O [584]", False),
             pytest.param("Muss [501] X [999]", False),  # connecting a hint XOR fc is not valid
             pytest.param("Muss [501] O [999]", False),  # connecting a hint LOR fc is not valid
+            # The verdict depends on which operands stand next to each other in the tree. Adapt these two tests as soon as
+            # https://github.com/Hochfrequenz/ahbicht/issues/932 is decided.
+            pytest.param("Muss [501] X [502] X [901]", True),  # = ([501] X [502]) X [901]
+            pytest.param("Muss [501] X ([502] X [901])", False),
             pytest.param("Muss [983][1] X [984][2]", True),
             pytest.param(
                 "([446] ∧ ([465] ∨ [466]) ∧ [467] ∧ ([468] ⊻ ([469] ∧ [470])) ⊻ [448]", False
