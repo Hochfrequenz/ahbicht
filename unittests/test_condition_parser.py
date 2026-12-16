@@ -557,6 +557,34 @@ class TestConditionParser:
         new_tree = parse_condition_expression_to_tree(new_expression)
         assert old_tree == new_tree
 
+    @pytest.mark.parametrize(
+        "expression, equivalent_expression",
+        [
+            pytest.param("[1]U[2]U[3]", "([1]U[2])U[3]"),
+            pytest.param("[1]U[2]∧[3]", "([1]U[2])U[3]", id="two spellings of the same operator"),
+            pytest.param("[1]O[2]O[3]U[4]", "([1]O[2])O([3]U[4])", id="followed by an operator that binds stronger"),
+            pytest.param("[1][2][3]", "([1][2])[3]"),
+            pytest.param("[1]O[2]X[3]U[4][5]", "[1]O([2]X([3]U([4][5])))"),
+            pytest.param("[1][2]U[3]X[4]O[5]", "((([1][2])U[3])X[4])O[5]"),
+        ],
+    )
+    def test_grouping(self, expression: str, equivalent_expression: str) -> None:
+        """Operators of the same kind are always grouped from the left; "no operator" binds before U before X before O."""
+        assert parse_condition_expression_to_tree(expression) == parse_condition_expression_to_tree(
+            equivalent_expression
+        )
+
+    def test_long_expression(self) -> None:
+        """
+        The effort to parse must not grow faster than the length of the expression.
+        The previous (Earley) parser needed more than half a minute for this expression.
+        """
+        expression = "U".join(f"[{key}]" for key in range(1, 401))
+        start = _get_now()
+        tree = parse_condition_expression_to_tree(expression)
+        assert (_get_now() - start).total_seconds() < 2
+        assert len(list(tree.find_data("condition"))) == 400
+
     async def test_parsing_is_thread_safe(self) -> None:
         async def parse_arbitrary_expression() -> None:
             random_expr_string = f"[{random.randrange(100, 499)}] U [{random.randrange(100, 499)}]"
