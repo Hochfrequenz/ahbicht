@@ -71,3 +71,18 @@ class TestCaching:
         tasks = [parsing_task() for _ in range(100)]
         await asyncio.gather(*tasks)
         parse_spy.assert_called_once_with(cond_expression)
+
+    def test_cache_is_large_enough_for_one_format_version(self, mocker: Any) -> None:
+        """
+        The AHBs of format version FV2610 contain about 1,600 different expressions.
+        If the cache was smaller than that, looping over all of them repeatedly would never hit the cache.
+        """
+        ahb_parse_spy = mocker.spy(ahb_expr_parser, "parse")
+        condition_parse_spy = mocker.spy(cond_expr_parser, "parse")
+        expressions = [f"[{first}] U [{second}]" for first, second in product(range(1, 41), range(101, 151))]
+        for _ in range(2):
+            for expression in expressions:
+                parse_ahb_expression_to_single_requirement_indicator_expressions(f"Muss {expression}")
+                parse_condition_expression_to_tree(expression)
+        assert ahb_parse_spy.call_count == len(expressions)
+        assert condition_parse_spy.call_count == len(expressions)
