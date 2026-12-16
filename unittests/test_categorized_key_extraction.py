@@ -201,6 +201,43 @@ class TestCategorizedKeyExtraction:
         assert actual == expected_result
 
     @pytest.mark.parametrize(
+        "format_constraint_keys, requirement_constraint_keys",
+        [
+            pytest.param(["902", "901"], ["2", "1"], id="unsorted"),
+            pytest.param(["902", "901", "902"], ["2", "2", "1"], id="duplicates count once"),
+        ],
+    )
+    def test_possible_cer_generation_assigns_each_value_to_each_key(
+        self, format_constraint_keys: list[str], requirement_constraint_keys: list[str]
+    ) -> None:
+        key_extract = CategorizedKeyExtract(
+            hint_keys=["501"],
+            format_constraint_keys=format_constraint_keys,
+            requirement_constraint_keys=requirement_constraint_keys,
+        )
+        rc_values = [
+            ConditionFulfilledValue.FULFILLED,
+            ConditionFulfilledValue.UNFULFILLED,
+            ConditionFulfilledValue.UNKNOWN,
+        ]
+        expected = [
+            ContentEvaluationResult(
+                hints={"501": "Hinweis 501"},
+                format_constraints={
+                    "902": EvaluatedFormatConstraint(format_constraint_fulfilled=fc_902),
+                    "901": EvaluatedFormatConstraint(format_constraint_fulfilled=fc_901),
+                },
+                requirement_constraints={"2": rc_2, "1": rc_1},
+                packages={},
+            )
+            for fc_902 in (True, False)
+            for fc_901 in (True, False)
+            for rc_2 in rc_values
+            for rc_1 in rc_values
+        ]
+        assert key_extract.generate_possible_content_evaluation_results() == expected
+
+    @pytest.mark.parametrize(
         "cer_a,cer_b,expected",
         [
             pytest.param(
