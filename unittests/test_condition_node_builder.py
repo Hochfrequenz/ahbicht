@@ -106,7 +106,7 @@ class TestConditionNodeBuilder:
             _ = await condition_node_builder._build_hint_nodes()
 
         assert excinfo.value.condition_key == "500"
-        assert str(excinfo.value) == "There seems to be no hint implemented with condition key '500'."
+        assert str(excinfo.value) == "No result was provided for condition '500'."
 
     def test_build_unevaluated_format_constraint_nodes(self, ahb_context: AhbContext) -> None:
         """Tests that unevaluated format constraints nodes are build correctly."""

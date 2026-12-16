@@ -25,13 +25,12 @@ class MissingConditionKeyError(KeyError):
     so that consumers can map this to a 4xx HTTP response rather than a 5xx.
     """
 
-    def __init__(self, condition_key: str, message: str | None = None) -> None:
+    def __init__(self, condition_key: str) -> None:
         self.condition_key = condition_key
-        self.message = message or f"No result was provided for condition '{condition_key}'."
-        super().__init__(self.message)
+        super().__init__(f"No result was provided for condition '{condition_key}'.")
 
     def __str__(self) -> str:
-        return self.message  # KeyError would return the repr
+        return f"No result was provided for condition '{self.condition_key}'."
 
 
 class RcEvaluator(Evaluator, ABC):

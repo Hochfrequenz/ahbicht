@@ -81,9 +81,7 @@ class HintsProvider(ABC):
         for key, value in zip(condition_keys, results, strict=False):
             if value is None:
                 if raise_key_error:
-                    raise MissingConditionKeyError(
-                        key, f"There seems to be no hint implemented with condition key '{key}'."
-                    )
+                    raise MissingConditionKeyError(key)
             else:
                 result[key] = Hint(hint=value, condition_key=key)
         self.logger.debug("Found %i hints for %s", len(results), ", ".join(result.keys()))

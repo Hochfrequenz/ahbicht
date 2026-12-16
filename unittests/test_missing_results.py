@@ -37,6 +37,7 @@ async def test_missing_result(expression: str, hints: dict[str, str | None], mis
     tree = await parse_expression_including_unresolved_subexpressions(
         expression, replace_time_conditions=False, ahb_context=ahb_context
     )
-    with pytest.raises(MissingConditionKeyError, match=f"'{missing_key}'") as exc_info:
+    with pytest.raises(MissingConditionKeyError) as exc_info:
         await evaluate_ahb_expression_tree(tree, ahb_context=ahb_context)
     assert exc_info.value.condition_key == missing_key
+    assert str(exc_info.value) == f"No result was provided for condition '{missing_key}'."
