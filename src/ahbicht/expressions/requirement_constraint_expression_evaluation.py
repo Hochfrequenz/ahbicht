@@ -69,11 +69,31 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
 
         return evaluated_composition
 
+    @staticmethod
+    def _is_neutral_with_format_constraints(node: ConditionNode) -> bool:
+        """True iff the node contains format constraints but no requirement constraint"""
+        return node.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL and (
+            isinstance(node, UnevaluatedFormatConstraint)
+            or getattr(node, "format_constraints_expression", None) is not None
+        )
+
     def _or_xor_composition(
         self, left: ConditionNode, right: ConditionNode, composition: Literal["or_composition", "xor_composition"]
     ) -> EvaluatedComposition:
         """
         Determine the condition_fulfilled attribute for or_/xor_compostions.
+
+        The AHBs also combine neutral elements with boolean values. The "Allgemeine Festlegungen" 6.1d do not define
+        what that means for format constraints. AHBicht interprets these expressions, see
+        https://github.com/Hochfrequenz/ahbicht/issues/923:
+        - A neutral element with format constraints always applies, so the result is neutral, too.
+          MSCONS AHB 3.2, p. 56, 13002, SG10 QTY DE6060: "X ([902] ∧ [906]) ∨ ([902] ∧ [907] [48])"
+          3 decimal places are always allowed, 4 only if [48] is fulfilled.
+        - A neutral element that only consists of hints has no influence, the boolean value decides
+          ("Allgemeine Festlegungen" 6.1d, chapter 6.5, p. 62).
+          MSCONS AHB 3.2, p. 111, 13022, SG1: "Soll ([1] ∧ [538]) ∨ [557]"
+          The authors probably want such a hint to be evaluated like a requirement constraint. But according to their
+          own rules, it is a plain hint. If you find such an expression, please message the EDI@Energy Arbeitsgruppe.
         """
         # combining a hint with a format constraint in an or_/xor_composition has no useful result
         if (isinstance(left, Hint) and isinstance(right, UnevaluatedFormatConstraint)) or (
@@ -84,44 +104,13 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
                 f"{composition} is not implemented as it has no useful result."
             )
 
-        # combining a neutral element with a boolean value in an or_/xor_composition has no useful result
-        if (
-            left.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL
-            and right.conditions_fulfilled != ConditionFulfilledValue.NEUTRAL
-        ) or (
-            right.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL
-            and left.conditions_fulfilled != ConditionFulfilledValue.NEUTRAL
-        ):
-            neutral_element: ConditionNode
-            boolean_element: ConditionNode
-            if right.conditions_fulfilled == ConditionFulfilledValue.NEUTRAL:
-                neutral_element = right
-                boolean_element = left
-            else:
-                neutral_element = left
-                boolean_element = right
-            error_message = (
-                f"Combining a neutral element '{neutral_element}' with a boolean value {boolean_element} "
-                f"in an {composition} is not implemented as it has no useful result."
-            )
-            if isinstance(neutral_element, Hint):
-                # This error is quite popular in AHBs.
-                # The BDEW tends to write stuff like "[123] O [584]" where [123] is a regular RC and [584] is
-                # something like "Verwendung der ID der Markt/Messlokation". Their intention is that the hint on the
-                # right side should be evaluated as if it was a self-referencing Requirement Constraint that
-                # magically evaluates to Fulfilled/Unfulfilled instead of being treated as what it is: A plain hint.
-                # This is similar to what they tried with [93x] (german datetime) format constraints.
-                # But other than the 931-935 FCs this kind of expression is not only a bad idea but also not even
-                # valid according to their own set of rules.
-                # If you encounter such an error in the AHBs, please message the EDI@Energy Arbeitsgruppe to fix it.
-                # The easiest workaround (beyond ignoring it) is probably to convert it to an _xor_ expression:
-                # Instead of "[123] O [584]" write "[983][123] X [984][1]" where
-                # - [1] is an artificial requirement constraint, that should always evaluate to FULFILLED
-                #   (Note that the "[1]" does not exist by default; Here it's just a placeholder for this example.)
-                # - [984] is the proper format constraint that has the same meaning as the hint [584]
-                # - [983] is the complementary FC to [984] ("not [984]")
-                error_message += " This is probably an error in the AHB itself."
-            raise InvalidExpressionError(error_message)
+        for element, other in ((left, right), (right, left)):
+            if self._is_neutral_with_format_constraints(element) and other.conditions_fulfilled != (
+                ConditionFulfilledValue.NEUTRAL
+            ):
+                # The element does not depend on any requirement constraint. So it always applies.
+                return EvaluatedComposition(conditions_fulfilled=ConditionFulfilledValue.NEUTRAL)
+
         if composition == "or_composition":
             resulting_conditions_fulfilled = left.conditions_fulfilled | right.conditions_fulfilled
         elif composition == "xor_composition":

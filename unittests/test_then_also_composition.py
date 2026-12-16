@@ -205,17 +205,6 @@ class TestThenAlsoComposition:
         assert (await _evaluate(f"[956] {_UB1}", "490")).requirement_constraints_fulfilled is True
         assert await is_valid_expression("X [956] [UB1]", _FORMAT, _FORMAT_VERSION) == (True, None)
 
-    async def test_neutral_group_or_conditional_group_is_invalid(self) -> None:
-        """
-        MSCONS AHB 3.2, p. 121, 13007, SG10 QTY DE6060
-        The rule for a neutral element and a boolean value in an or_composition is older.
-        Whether ahbicht should interpret such expressions is discussed in https://github.com/Hochfrequenz/ahbicht/issues/923
-        """
-        expression = "X ([902] U [907]) O (([910] U [907]) ([49] O [50]))"
-        is_valid, error_message = await is_valid_expression(expression, _FORMAT, _FORMAT_VERSION)
-        assert is_valid is False
-        assert error_message is not None and "no useful result" in error_message
-
     @pytest.mark.parametrize("expression", ["[950] ([1] U [500])", "([1] U [500]) [950]"])
     async def test_unknown(self, expression: str) -> None:
         actual = await _evaluate(expression, otherwise=ConditionFulfilledValue.UNKNOWN)

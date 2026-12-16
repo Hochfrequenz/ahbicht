@@ -171,6 +171,12 @@ Functionality
    RequirementConstraint they depend on, e.g. ``X [914] ∧ [937] ∧ [44]`` (UTILMD
    AHB Strom 2.2, p. 181), although the "Allgemeine Festlegungen" do not allow it.
    AHBicht reads it like ``([914] ∧ [937]) [44]``. This goes beyond the document.
+-  Some AHBs connect a part without a RequirementConstraint to a part with one by
+   ``or`` or ``exclusive or``, e.g. ``X ([902] ∧ [906]) ∨ ([902] ∧ [907] [48])``
+   (MSCONS AHB 3.2, p. 56). A part with FormatConstraints then always applies; the
+   FormatConstraints of the other part are added if it is fulfilled. A part that
+   only consists of Hints has no influence on the result. The "Allgemeine
+   Festlegungen" do not define this case for FormatConstraints.
 -  A ``condition_fulfilled`` attribute can also take the value
    ``unknown``.
 -  Brackets e.g. ``([43]O[4])U[5]``

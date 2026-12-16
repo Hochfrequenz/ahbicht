@@ -265,53 +265,16 @@ class TestRequirementConstraintEvaluation:
     @pytest.mark.parametrize(
         "expression",
         [
-            # or_composition
-            pytest.param("[1]O[502]"),
-            pytest.param("[502]O[1]"),
-            pytest.param("[2]O[501]"),
-            pytest.param("[501]O[2]"),
-            pytest.param("[1]O[987]"),
-            pytest.param("[987]O[1]"),
-            pytest.param("[988]O[2]"),
-            pytest.param("[2]O[988]"),
-            ## unknown requirement constraint
-            pytest.param("[501]O[101]"),
-            pytest.param("[101]O[987]"),
-            ## hint and format constraint
             pytest.param("[988]O[502]"),
             pytest.param("[501]O[987]"),
-            ## neutral evaluated composition
-            pytest.param("[1]O([501]U[502])"),
-            pytest.param("[1]O([987]O[988])"),
-            pytest.param("[1]O([987]X[988])"),
-            # xor_composition
-            pytest.param("[1]X[502]"),
-            pytest.param("[502]X[1]"),
-            pytest.param("[2]X[501]"),
-            pytest.param("[501]X[2]"),
-            pytest.param("[1]X[987]"),
-            pytest.param("[987]X[1]"),
-            pytest.param("[988]X[2]"),
-            pytest.param("[2]X[988]"),
-            ## unknown requirement constraint
-            pytest.param("[501]X[101]"),
-            pytest.param("[101]X[987]"),
-            ## hint and format constraint
             pytest.param("[988]X[502]"),
             pytest.param("[501]X[987]"),
-            ## neutral evaluated composition
-            pytest.param("[1]X([501]U[502])"),
-            pytest.param("[1]X([987]O[988])"),
-            pytest.param("[1]X([987]X[988])"),
         ],
     )
     def test_hints_and_formats_with_invalid_or_xor_composition(self, expression: str) -> None:
         """Test invalid expressions with invalid or/xor_compositions."""
 
         input_values = {
-            "1": self._rc_1,
-            "2": self._rc_2,
-            "101": self._rc_101,
             "501": self._h_501,
             "502": self._h_502,
             "987": self._fc_987,
