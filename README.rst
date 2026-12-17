@@ -154,6 +154,18 @@ Functionality
    element, so not changing the boolean outcome of an expression for the
    evaluation regarding the requirement constraints and raising errors
    when there is no sensible logical outcome of the expression.
+-  Hints and FormatConstraints of an ``and`` or ``then_also`` that is unfulfilled
+   are dropped. Example: ``([950] U [951] [1]) O ([952] [2])`` with only ``[2]``
+   fulfilled results in the FormatConstraint ``[952]``. An ``exclusive or`` with
+   two fulfilled sides is unfulfilled, too, but keeps them.
+-  Some AHBs write an operator between FormatConstraints and the
+   RequirementConstraint they depend on, e.g. ``[902] ∧ [906] ∧ [151]`` (MSCONS
+   AHB 3.2, p. 56). According to the "Allgemeine Festlegungen" (6.1d, chapter
+   6.4.6, p. 61), there is no operator in this case. AHBicht reads it like
+   ``([902] ∧ [906]) [151]``. The same applies to ``X [914] ∧ [937] ∧ [44]``
+   (UTILMD AHB Strom 2.2, edition of 2026-11-19, p. 181), although ``[44]``
+   describes the value itself and the operator may be intended there. This
+   interpretation goes beyond the document.
 -  A ``condition_fulfilled`` attribute can also take the value
    ``unknown``.
 -  Brackets e.g. ``([43]O[4])U[5]``
