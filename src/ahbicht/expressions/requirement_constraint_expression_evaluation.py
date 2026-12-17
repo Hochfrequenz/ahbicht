@@ -160,59 +160,35 @@ class RequirementConstraintTransformer(BaseTransformer[TRCTransformerArgument, E
 
         return evaluated_composition
 
-    def _then_also(
-        self,
-        format_constraint: UnevaluatedFormatConstraint,
-        other_condition: type[ConditionNode],
+    def then_also_composition(
+        self, left: TRCTransformerArgument, right: TRCTransformerArgument
     ) -> EvaluatedComposition:
         """
-        Evaluates a boolean condition with a format constraint. The functions name indicates its behaviour:
-        If the `condition_fulfilled` attribute is true, the format constraint has to be fulfilled, too.
-        But it is not directly evaluated but only attached to the evaluated composition such that we keep
-        a strict separation of the Mussfeldprüfung itself and evaluation of format constraints on fields
-        that have been marked obligatory by the (previously run) Mussfeldprüfung but do not affect
-        the result of the Mussfeldprüfung.
+        Evaluates two conditions or compositions that stand next to each other without an operator.
+        Typically, one of them consists of format constraints: If the other one is fulfilled (or neutral, like a hint),
+        then also the format constraints have to be fulfilled.
+        They are not evaluated here but only attached to the evaluated composition such that we keep a strict separation
+        of the Mussfeldprüfung itself and the evaluation of format constraints on fields that have been marked
+        obligatory by the (previously run) Mussfeldprüfung.
         (Things that are obligatory, are obligatory regardless of the format constraints.)
 
-        :param format_constraint: a format constraint
-        :param other_condition: a requirement constraint or hint
-        :return:
-        """
-        if other_condition.conditions_fulfilled != ConditionFulfilledValue.NEUTRAL:
-            evaluated_composition = EvaluatedComposition(conditions_fulfilled=other_condition.conditions_fulfilled)
-            format_constraint_is_required = other_condition.conditions_fulfilled == ConditionFulfilledValue.FULFILLED
-        elif isinstance(other_condition, Hint):
-            evaluated_composition = EvaluatedComposition(
-                conditions_fulfilled=ConditionFulfilledValue.NEUTRAL, hint=other_condition.hint
-            )
-            format_constraint_is_required = True
-        else:
-            raise NotImplementedError(
-                f"Combining Conditions of type {other_condition.__class__} with a "
-                f"{format_constraint.__class__} is not implemented."
-            )
-        if format_constraint_is_required:
-            evaluated_composition.format_constraints_expression = (
-                FormatConstraintExpressionBuilder(format_constraint).land(other_condition).get_expression()
-            )
+        Examples from the AHBs valid from 2026-10-01:
+        - UTILTS AHB 1.1, p. 10: "X ([914] ∧ [937]) [532]", format constraints and a hint
+        - PRICAT AHB 2.1, p. 15: "X ([909] ∧ [937]) (([521] ∧ [34]) ⊻ ([66] ∧ [57]))", both sides are compositions
 
+        Regarding everything else, the missing operator has the same meaning as an "and".
+        The AHBs also leave out operators that the "Allgemeine Festlegungen" require (6.1d, chapter 6.4.6, p. 61).
+        They are read as "and", too, see https://github.com/Hochfrequenz/ahbicht/issues/922:
+        - IFTSTA AHB 2.1, p. 44: "X [902] [906] ∧ [530]", two format constraints
+        - IFTSTA AHB 2.1, p. 21: "X ([UB3] [26] ∧ ([521] ⊻ [522])) ⊻ ([931] [117])", [UB3] and a requirement constraint
+        """
+        evaluated_composition = self.and_composition(left, right)
+        if evaluated_composition.conditions_fulfilled not in (
+            ConditionFulfilledValue.FULFILLED,
+            ConditionFulfilledValue.NEUTRAL,
+        ):
+            evaluated_composition.format_constraints_expression = None
         return evaluated_composition
-
-    def then_also_composition(self, left: type[ConditionNode], right: type[ConditionNode]) -> EvaluatedComposition:
-        """
-        A "then also" composition is typically used for format constraints.
-        It connects an evaluable expression with a format constraint.
-        If the `conditions_fulfilled` attribute evaluates to true,
-        then also the attached format constraint has to be fulfilled.
-        """
-        # pylint: disable=protected-access
-        if isinstance(left, UnevaluatedFormatConstraint):
-            return self._then_also(format_constraint=left, other_condition=right)
-        return self._then_also(
-            format_constraint=right,  # type: ignore[arg-type]
-            # #because typically format constraints are "attached" to the right side of an expression
-            other_condition=left,
-        )  # this might raise the NotImplementedError
 
 
 def evaluate_requirement_constraint_tree(

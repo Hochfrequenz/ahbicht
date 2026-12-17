@@ -150,6 +150,15 @@ Functionality
    FormatConstraints are relevant.
 -  The boolean logic follows 'brackets ``( )`` before ``then_also``
    before ``and`` before ``or``'.
+-  ``then_also`` (no operator) connects FormatConstraints with the part they
+   depend on: ``([950] U [951]) [1]`` means that ``[950]`` and ``[951]`` apply if
+   ``[1]`` is fulfilled. If ``[1]`` is unfulfilled or unknown, they are dropped.
+   Both parts can be compositions, and the order does not matter. For
+   RequirementConstraints and Hints, it has the same meaning as ``and``.
+-  Some AHBs leave out an operator that the "Allgemeine Festlegungen" require,
+   e.g. between two FormatConstraints in ``X [902] [906] ∧ [530]`` (IFTSTA AHB
+   2.1, p. 44). AHBicht does not reject these expressions but reads the missing
+   operator as ``and``. This goes beyond the document.
 -  Hints and UnevaluatedFormatConstraints are implemented as ``neutral``
    element, so not changing the boolean outcome of an expression for the
    evaluation regarding the requirement constraints and raising errors
