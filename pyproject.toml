@@ -51,7 +51,7 @@ type_check = [
 ]
 coverage = ["coverage==7.16.2", { include-group = "tests" }]
 spellcheck = ["codespell==2.4.3"]
-docs = ["sphinx==8.1.3", "sphinx-rtd-theme==3.1.0"]
+docs = ["sphinx==8.1.3", "sphinx-rtd-theme==3.1.1"]
 json_schemas = []
 dev = [
     "nest_asyncio",
