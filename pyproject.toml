@@ -45,7 +45,7 @@ tests = [
 ]
 linting = ["ruff==0.17.8"]
 type_check = [
-    "mypy[pydantic]==2.4.1",
+    "mypy[pydantic]==2.5.0",
     "types-pytz==2026.6.0.20261217",
     { include-group = "tests" },
 ]
