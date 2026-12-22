@@ -117,11 +117,11 @@ class FcEvaluator(Evaluator, ABC):
         evaluation_method = self.get_evaluation_method(condition_key)
         if evaluation_method is None:
             raise NotImplementedError(f"There is no content_evaluation method for format constraint '{condition_key}'")
-        result: EvaluatedFormatConstraint
-        if inspect.iscoroutinefunction(evaluation_method):
-            result = await evaluation_method(text_to_be_evaluated)
-        else:
-            result = evaluation_method(text_to_be_evaluated)
+        result: EvaluatedFormatConstraint = (
+            await evaluation_method(text_to_be_evaluated)
+            if inspect.iscoroutinefunction(evaluation_method)
+            else evaluation_method(text_to_be_evaluated)
+        )
         try:
             if result.format_constraint_fulfilled is False and result.error_message is None:
                 result.error_message = f"Condition [{condition_key}] has to be fulfilled."
