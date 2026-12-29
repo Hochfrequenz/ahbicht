@@ -266,7 +266,7 @@ more than one condition. If it is only a single condition or just a
 requirement indicator, the respective tree consists of just this token
 and the result equals the input.
 
-.. figure:: src/ahbicht/expressions/condition_structure_with_more_than_one_condition.png
+.. figure:: https://raw.githubusercontent.com/Hochfrequenz/ahbicht/main/src/ahbicht/expressions/condition_structure_with_more_than_one_condition.png
    :alt: grafik
 
 The raw and updated data for this diagram can be found in the
@@ -406,7 +406,7 @@ other information that are relevant for a single condition and a single
 evaluation only but (other than ``EvaluatableData``) might change within
 an otherwise stable message.
 
-.. figure:: src/ahbicht/content_evaluation/EvaluatingConditions.png
+.. figure:: https://raw.githubusercontent.com/Hochfrequenz/ahbicht/main/src/ahbicht/content_evaluation/EvaluatingConditions.png
    :alt: grafik
 
 ..
@@ -433,4 +433,4 @@ Please follow the instructions in our `Python Template Repository <https://githu
 .. |Linting status badge| image:: https://github.com/Hochfrequenz/ahbicht/workflows/Linting/badge.svg
 .. |Black status badge| image:: https://github.com/Hochfrequenz/ahbicht/workflows/Black/badge.svg
 .. |pypy status badge| image:: https://img.shields.io/pypi/v/ahbicht
-.. |UTILMD_AHB_WiM_3_1b_20201016.pdf page 90| image:: ./docs/_static/wim_ahb_screenshot.png
+.. |UTILMD_AHB_WiM_3_1b_20201016.pdf page 90| image:: https://raw.githubusercontent.com/Hochfrequenz/ahbicht/main/docs/_static/wim_ahb_screenshot.png
