@@ -8,11 +8,14 @@ import pytest
 from ahbicht.content_evaluation import fc_evaluators
 from ahbicht.content_evaluation.ahb_context import AhbContext
 from ahbicht.content_evaluation.fc_evaluators import FcEvaluator
+from ahbicht.content_evaluation.rc_evaluators import DictBasedRcEvaluator
+from ahbicht.expressions.ahb_expression_evaluation import evaluate_ahb_expression_tree
+from ahbicht.expressions.expression_resolver import parse_expression_including_unresolved_subexpressions
 from ahbicht.expressions.format_constraint_expression_evaluation import (
     _build_evaluated_format_constraint_nodes,
     format_constraint_evaluation,
 )
-from ahbicht.models.condition_nodes import EvaluatedFormatConstraint
+from ahbicht.models.condition_nodes import ConditionFulfilledValue, EvaluatedFormatConstraint
 from ahbicht.models.evaluation_results import FormatConstraintEvaluationResult
 from unittests.defaults import (
     default_test_format,
@@ -241,9 +244,26 @@ class TestFormatConstraintExpressionEvaluation:
             pytest.param("[931]", "2022-01-01T00:00:00+00:00", True, "+00:00"),
             pytest.param("[931]", "202201010000+00", True, "EDIFACT datetime"),
             pytest.param("[931]", "2022-01-01T00:00:00Z", True, "Z is +00:00"),
+            pytest.param("[931]", "202607012200+00", True, None),
+            pytest.param("[931]", "202601012300+00", True, None),
+            pytest.param("[931]", "202607010400+00", True, None),
+            pytest.param("[931]", "202601010500+00", True, None),
+            pytest.param("[931]", "202607011315+00", True, None),
             pytest.param("[931]", None, False, "None"),
-            pytest.param("[931]", "2022-12-31T16:00:00-08:00", False, None),  # yes, it's truly a format constraint
-            pytest.param("[931]", "2022-01-01T01:00:00+01:00", False, None),  # yes, it's that bad
+            pytest.param(
+                "[931]", "2022-12-31T16:00:00-08:00", False, "has a UTC offset of -08:00."
+            ),  # yes, it's truly a format constraint
+            pytest.param(
+                "[931]", "2022-01-01T01:00:00+01:00", False, "has a UTC offset of +01:00."
+            ),  # yes, it's that bad
+            pytest.param("[931]", "202607010000+02", False, "has a UTC offset of +02:00."),
+            pytest.param("[931]", "202607010000-03", False, "has a UTC offset of -03:00."),
+            pytest.param("[931] U [932]", "202607012200+00", True, None),
+            pytest.param("[931] U [933]", "202601012300+00", True, None),
+            pytest.param("[931] U [934]", "202607010400+00", True, None),
+            pytest.param("[931] U [935]", "202601010500+00", True, None),
+            pytest.param("[931] U [932]", "202607011315+00", False, "Stromtag"),
+            pytest.param("[931] U [932]", "202607020000+02", False, "has a UTC offset of +02:00."),
             pytest.param("[932]", None, False, "empty or None"),
             pytest.param("[932]", "2022-01-01T00:00:00Z", False, "Stromtag"),
             pytest.param("[933]", "2022-01-01T00:00:00Z", False, "Stromtag"),
@@ -263,13 +283,127 @@ class TestFormatConstraintExpressionEvaluation:
         error_message: Optional[str],
     ) -> None:
         """
-        Tests that the default FC evaluator ships evaluation methods for 932, 933, 934 and 935 (those expanded from UBx)
+        Tests that the default FC evaluator ships evaluation methods for 931, 932, 933, 934 and 935
+        (those expanded from UBx).
         """
-        fc_evaluators.text_to_be_evaluated_by_format_constraint.set(entered_input)
-        dummy_fc_evaluator = DummyFcEvaluator()
-        ctx = _make_dummy_fc_context(fc_evaluator=dummy_fc_evaluator)
-        result = await format_constraint_evaluation(format_constraint_expression, ahb_context=ctx)
+        token = fc_evaluators.text_to_be_evaluated_by_format_constraint.set(entered_input)
+        try:
+            dummy_fc_evaluator = DummyFcEvaluator()
+            ctx = _make_dummy_fc_context(fc_evaluator=dummy_fc_evaluator)
+            result = await format_constraint_evaluation(format_constraint_expression, ahb_context=ctx)
+        finally:
+            fc_evaluators.text_to_be_evaluated_by_format_constraint.reset(token)
         assert result is not None
         assert result.format_constraints_fulfilled == is_successful
         if is_successful is False and error_message is not None:
             assert error_message in result.error_message  # type: ignore[operator]
+
+    @pytest.mark.parametrize(
+        "ahb_expression, replace_time_conditions, entered_input, rc_results, expected_fc_fulfilled",
+        [
+            pytest.param("Muss [UB1]", True, "202607012200+00", {}, True, id="UB1 replaced, summer 22:00+00"),
+            pytest.param("Muss [UB1]", True, "202601012300+00", {}, True, id="UB1 replaced, winter 23:00+00"),
+            pytest.param("Muss [UB1]", True, "202607011315+00", {}, False, id="UB1 replaced, arbitrary 13:15+00"),
+            pytest.param("Muss [UB2]", True, "202607010400+00", {}, True, id="UB2 replaced, summer 04:00+00"),
+            pytest.param("Muss [UB2]", True, "202601010500+00", {}, True, id="UB2 replaced, winter 05:00+00"),
+            pytest.param("Muss [UB2]", True, "202607011315+00", {}, False, id="UB2 replaced, arbitrary 13:15+00"),
+            pytest.param(
+                "Muss [UB1]",
+                False,
+                "202607020000+02",
+                {"490": ConditionFulfilledValue.FULFILLED, "491": ConditionFulfilledValue.UNFULFILLED},
+                False,
+                id="UB1 expanded, +02 offset rejected",
+            ),
+            pytest.param(
+                "Muss [UB2]",
+                False,
+                "202607010600+02",
+                {"490": ConditionFulfilledValue.FULFILLED, "491": ConditionFulfilledValue.UNFULFILLED},
+                False,
+                id="UB2 expanded, +02 offset rejected",
+            ),
+            pytest.param(
+                "Muss [UB1]",
+                False,
+                "202607012200+00",
+                {"490": ConditionFulfilledValue.FULFILLED, "491": ConditionFulfilledValue.UNFULFILLED},
+                True,
+                marks=pytest.mark.xfail(reason="Requires #918"),
+                id="UB1 expanded, summer 22:00+00",
+            ),
+            pytest.param(
+                "Muss [UB1]",
+                False,
+                "202601012300+00",
+                {"490": ConditionFulfilledValue.UNFULFILLED, "491": ConditionFulfilledValue.FULFILLED},
+                True,
+                marks=pytest.mark.xfail(reason="Requires #918"),
+                id="UB1 expanded, winter 23:00+00",
+            ),
+            pytest.param(
+                "Muss [UB1]",
+                False,
+                "202607011315+00",
+                {"490": ConditionFulfilledValue.FULFILLED, "491": ConditionFulfilledValue.UNFULFILLED},
+                False,
+                marks=pytest.mark.xfail(reason="Requires #918"),
+                id="UB1 expanded, arbitrary 13:15+00",
+            ),
+            pytest.param(
+                "Muss [UB2]",
+                False,
+                "202607010400+00",
+                {"490": ConditionFulfilledValue.FULFILLED, "491": ConditionFulfilledValue.UNFULFILLED},
+                True,
+                marks=pytest.mark.xfail(reason="Requires #918"),
+                id="UB2 expanded, summer 04:00+00",
+            ),
+            pytest.param(
+                "Muss [UB2]",
+                False,
+                "202601010500+00",
+                {"490": ConditionFulfilledValue.UNFULFILLED, "491": ConditionFulfilledValue.FULFILLED},
+                True,
+                marks=pytest.mark.xfail(reason="Requires #918"),
+                id="UB2 expanded, winter 05:00+00",
+            ),
+            pytest.param(
+                "Muss [UB2]",
+                False,
+                "202607011315+00",
+                {"490": ConditionFulfilledValue.FULFILLED, "491": ConditionFulfilledValue.UNFULFILLED},
+                False,
+                marks=pytest.mark.xfail(reason="Requires #918"),
+                id="UB2 expanded, arbitrary 13:15+00",
+            ),
+        ],
+    )
+    async def test_ub1_and_ub2_with_builtin_fc_evaluators(
+        self,
+        ahb_expression: str,
+        replace_time_conditions: bool,
+        entered_input: str,
+        rc_results: dict[str, ConditionFulfilledValue],
+        expected_fc_fulfilled: bool,
+    ) -> None:
+        """
+        Tests [UB1] and [UB2] evaluation using the built-in 931-935 format constraint evaluators.
+        """
+        ctx = AhbContext(
+            rc_evaluator=DictBasedRcEvaluator(rc_results),
+            fc_evaluator=DummyFcEvaluator(),
+            hints_provider=empty_default_hints_provider,
+            package_resolver=empty_default_package_resolver,
+            evaluatable_data=empty_default_test_data,
+        )
+        tree = await parse_expression_including_unresolved_subexpressions(
+            ahb_expression, replace_time_conditions=replace_time_conditions, ahb_context=ctx
+        )
+        token = fc_evaluators.text_to_be_evaluated_by_format_constraint.set(entered_input)
+        try:
+            result = await evaluate_ahb_expression_tree(tree, ahb_context=ctx)
+        finally:
+            fc_evaluators.text_to_be_evaluated_by_format_constraint.reset(token)
+        assert result.requirement_constraint_evaluation_result.requirement_constraints_fulfilled is True
+        assert result.format_constraint_evaluation_result.format_constraints_fulfilled == expected_fc_fulfilled
